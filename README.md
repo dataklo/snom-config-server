@@ -2,7 +2,37 @@
 
 Dieses Repository installiert einen Snom-Provisioning-Server auf einem Ubuntu-Container. Die Domain zeigt ausschließlich auf den automatisch erzeugten Ordner `www`; die aus dem privaten Git-Repository geladenen XML-Dateien liegen daneben in `private/config` und können deshalb niemals als statische Dateien vom Webserver ausgeliefert werden.
 
-## Architektur
+## Externes Webhosting ohne Ubuntu-Installer
+
+Kopiere nur die PHP-Dateien aus `public/` nach `www/`. Lege die privaten Daten daneben ab.
+Die Domain muss ausschließlich auf `www/` zeigen.
+
+```text
+site/
+├── config/
+│   ├── fkey/default.xml
+│   ├── global-settings/default.xml
+│   └── mac.json
+└── www/
+    ├── bootstrap.php
+    ├── fkey.php
+    ├── global-settings.php
+    ├── snomD385.php
+    └── snomD785.php
+```
+
+PHP 8 mit DOM benötigt Lesezugriff auf `../config` (ggf. `open_basedir` prüfen).
+Der Ordner darf über keine andere Domain, keinen Alias und keinen symbolischen Link öffentlich erreichbar sein.
+Aktiviere HTTPS und HTTP Basic Auth beim Hoster vor dem Hochladen echter Daten.
+Die PHP-Skripte selbst prüfen keine Zugangsdaten. Prüfe ohne Anmeldung auf HTTP 401
+und mit Anmeldung auf HTTP 200 für `/fkey.php?file=default` und `/global-settings.php?file=default`.
+Direkte Anfragen an `/config/mac.json` und `/config/fkey/default.xml` müssen auch angemeldet 403 oder 404 liefern.
+
+Der Parameter `file` wählt einen Dateinamen mit optionaler Endung `.xml` im jeweiligen Unterordner.
+Ohne Parameter gilt `default.xml`. Die MAC-Datei wird nicht über PHP ausgeliefert.
+Ein lokaler Test mit Beispieldaten läuft über `bash tests/webroot.sh` (PHP CLI und curl).
+
+## Architektur des Ubuntu-Installers
 
 Bei den Standardwerten entsteht folgende Trennung:
 
@@ -48,7 +78,7 @@ Der Installer fragt interaktiv ab:
 - Nginx-Bind-Adresse und HTTP-Basic-Auth-Zugang;
 - Zugangsdaten, die in `http_user`/`http_pass` der Telefon-XML eingesetzt werden.
 
-Falls noch nicht vorhanden, erzeugt er einen separaten Ed25519 Deploy Key. Er zeigt den öffentlichen Schlüssel an und wartet, bis dieser im privaten GitHub-Repository als **read-only Deploy Key** eingetragen wurde. Der private Schlüssel verlässt den Container nicht. Das Config-Repo muss enthalten:
+Falls noch nicht vorhanden, erzeugt er einen separaten Ed25519 Deploy Key. Er zeigt den öffentlichen Schlüssel an und wartet, bis dieser im privaten GitHub-Repository als **read-only Deploy Key** eingetragen wurde. Der private Schlüssel verlässt den Container nicht. Der Sync akzeptiert sowohl `config` als auch `Config` und sowohl `mac.json` als auch `macs.json`. Beispiel für die bisherige Struktur:
 
 ```text
 Config/fkey/*.xml

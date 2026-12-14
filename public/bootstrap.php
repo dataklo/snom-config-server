@@ -68,3 +68,36 @@ function snomMaintenanceGuard(string $endpoint): void
         exit;
     }
 }
+
+function snomServeConfig(string $endpoint): void
+{
+    header('Cache-Control: private, no-store');
+    header('Content-Type: application/xml; charset=UTF-8');
+    header('X-Content-Type-Options: nosniff');
+    snomMaintenanceGuard($endpoint);
+
+    $file = $_GET['file'] ?? 'default';
+    if (!is_string($file) || !preg_match('/\A[A-Za-z0-9_-][A-Za-z0-9._-]*\z/', $file)) {
+        http_response_code(400);
+        echo '<error>Ungültiger Dateiname.</error>';
+        snomAudit($endpoint, 400, 'invalid filename');
+        return;
+    }
+    if (!str_ends_with($file, '.xml')) {
+        $file .= '.xml';
+    }
+
+    $root = rtrim(snomEnv('DATA_DIR', dirname(__DIR__) . '/config'), '/');
+    $dir = $root . '/' . $endpoint;
+    $path = $dir . '/' . $file;
+    if ($root === '' || is_link($root) || is_link($dir) || is_link($path)
+        || !is_file($path) || !is_readable($path)) {
+        http_response_code(404);
+        echo '<error>Angeforderte Datei nicht gefunden.</error>';
+        snomAudit($endpoint, 404, $file);
+        return;
+    }
+
+    readfile($path);
+    snomAudit($endpoint, 200, $file);
+}

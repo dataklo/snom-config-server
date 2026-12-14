@@ -21,9 +21,14 @@ last_file="$STATE_DIR/last_synced_commit"
 [[ ! -f "$last_file" || "$(cat "$last_file")" != "$remote_head" ]] || { echo "Kein Update verfügbar ($remote_head)."; exit 0; }
 
 git clone --quiet --depth 1 --branch "$BRANCH" --single-branch "$REPO_SSH_URL" "$TMP_DIR/repo"
-SOURCE="$TMP_DIR/repo/Config"
-[[ -d "$SOURCE/fkey" && -d "$SOURCE/global-settings" && -f "$SOURCE/macs.json" ]] || {
-  echo "Repo-Struktur ungültig: erwartet Config/{fkey,global-settings,macs.json}." >&2; exit 1;
+SOURCE="$TMP_DIR/repo/config"
+[[ -d "$SOURCE" ]] || SOURCE="$TMP_DIR/repo/Config"
+if [[ -L "$SOURCE" || -n "$(find "$SOURCE" -type l -print -quit)" ]]; then
+  echo "Symbolische Links in der Konfiguration sind nicht erlaubt." >&2
+  exit 1
+fi
+[[ -d "$SOURCE/fkey" && -d "$SOURCE/global-settings" && ( -f "$SOURCE/mac.json" || -f "$SOURCE/macs.json" ) ]] || {
+  echo "Repo-Struktur ungültig: erwartet config/{fkey,global-settings,mac.json} (auch Config und macs.json)." >&2; exit 1;
 }
 
 if [[ -n "${PHONE_SECRETS:-}" && -r "$PHONE_SECRETS" ]]; then

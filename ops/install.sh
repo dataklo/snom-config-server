@@ -60,7 +60,9 @@ chown -R "$TRANSFER_USER:$TRANSFER_USER" "$SITE_ROOT/www"
 find "$SITE_ROOT/www" -type d -exec chmod 0755 {} +
 find "$SITE_ROOT/www" -type f -exec chmod 0644 {} +
 
-install -d -m 0750 /etc/snom-config /var/lib/snom-config-server /var/log/snom-config
+install -d -m 0750 /var/lib/snom-config-server
+install -d -o root -g www-data -m 0750 /etc/snom-config
+install -d -o www-data -g www-data -m 0750 /var/log/snom-config
 KEY_PATH=/etc/snom-config/config_repo_ed25519
 if [[ ! -f "$KEY_PATH" ]]; then ssh-keygen -q -t ed25519 -C "snom-config-deploy@$(hostname)" -f "$KEY_PATH" -N ''; fi
 chmod 0600 "$KEY_PATH"; chmod 0644 "$KEY_PATH.pub"
@@ -83,6 +85,8 @@ until GIT_SSH_COMMAND="$SSH_COMMAND" git ls-remote --exit-code --heads "$REPO_SS
   [[ "$retry" != q ]] || die "Installation abgebrochen."
 done
 
+(
+umask 077
 {
   printf 'REPO_SSH_URL=%q\n' "$REPO_SSH_URL"
   printf 'BRANCH=%q\n' "$BRANCH"
@@ -101,7 +105,9 @@ MAINTENANCE_FILE=/etc/snom-config/maintenance.on
 AUDIT_LOG_PATH=/var/log/snom-config/audit.log
 EOF
 chmod 0600 /etc/snom-config/{sync,phone}.env
+chown root:www-data /etc/snom-config/runtime.env
 chmod 0640 /etc/snom-config/runtime.env
+)
 
 # FTPS (explizites TLS auf Port 21); SFTP wird in einen eigenen, beschränkten Chroot gesetzt.
 cat > /etc/vsftpd.conf <<EOF
