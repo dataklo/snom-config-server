@@ -1,10 +1,9 @@
-import ftplib
+import subprocess
 import getpass
 import json
 from pathlib import Path
 import re
 import secrets
-import ssl
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
@@ -12,32 +11,6 @@ import xml.etree.ElementTree as ET
 SETTINGS = Path('/etc/snom-config/hosting.json')
 PUBLIC = Path(__file__).resolve().parents[1] / 'public'
 GROUPS = ('fkey', 'global-settings')
-
-
-def enter(ftp, name):
-    try:
-        ftp.cwd(name)
-    except ftplib.error_perm as exc:
-        if not str(exc).startswith('550'):
-            raise
-        ftp.mkd(name)
-        ftp.cwd(name)
-
-
-def upload(ftp, path):
-    tmp = '.snom-' + secrets.token_hex(12) + path.suffix
-    try:
-        with path.open('rb') as src:
-            ftp.storbinary('STOR ' + tmp, src)
-        if ftp.size(tmp) != path.stat().st_size:
-            raise OSError('Dateigröße stimmt nicht überein.')
-        ftp.rename(tmp, path.name)
-    except Exception:
-        try:
-            ftp.delete(tmp)
-        except ftplib.all_errors:
-            pass
-        raise
 
 
 def configuration(source):
@@ -57,30 +30,56 @@ def configuration(source):
     return files + [('', mac)]
 
 
+def request(settings, directory, step, *args, name=''):
+    host = settings['host']
+    if not re.fullmatch(r'[A-Za-z0-9.-]+', host):
+        raise ValueError('Nur den FTP-Hostnamen angeben.')
+    login = settings['user'] + ':' + settings['password']
+    if '\n' in login or '\r' in login or ':' in settings['user']:
+        raise ValueError('Ungültige FTP-Zugangsdaten.')
+    # Read credentials from stdin, keeping them out of argv and logs.
+    escaped = login.replace('\\', '\\\\').replace('"', '\\"')
+    url = f"ftp://{host}:{settings['port']}/{directory}{name}"
+    result = subprocess.run(
+        ['curl', '-q', '--ssl-reqd', '--config', '-', '--silent', '--show-error',
+         '--connect-timeout', '20', '--max-time', '120', '--globoff', *args, url],
+        input=f'user = "{escaped}"\n'.encode(), capture_output=True)
+    if result.returncode:
+        if result.returncode == 67:
+            raise PermissionError(f'{step}: FTP-Anmeldung abgelehnt (curl 67).')
+        raise OSError(f'{step}: curl {result.returncode}: '
+                      + result.stderr.decode(errors='replace').strip())
+    return result.stdout
+
+
 def publish(settings, source=None):
     files = configuration(source) if source else []
-    with ftplib.FTP_TLS(context=ssl.create_default_context(), timeout=45) as ftp:
-        ftp.connect(settings['host'], settings['port'])
-        ftp.login(settings['user'], settings['password'])
-        ftp.prot_p()
-        for part in Path(settings['root']).parts:
-            enter(ftp, part)
-        base = ftp.pwd()
-        enter(ftp, 'www')
-        if not source:
-            for path in sorted(PUBLIC.glob('*.php')):
-                upload(ftp, path)
-        ftp.cwd(base)
-        enter(ftp, 'config')
-        private = ftp.pwd()
-        for group in GROUPS:
-            enter(ftp, group)
-            ftp.cwd(private)
-        for group, path in files:
-            ftp.cwd(private)
-            if group:
-                ftp.cwd(group)
-            upload(ftp, path)
+    root = settings['root']
+    base = '' if root == '.' else root + '/'
+    request(settings, '', 'Anmeldung und Verzeichnisliste')
+    if not source:
+        for folder in ('www', 'config', *(f'config/{g}' for g in GROUPS)):
+            request(settings, base + folder + '/', 'Ordner ' + folder, '--ftp-create-dirs')
+        files = [('www', p) for p in sorted(PUBLIC.glob('*.php'))]
+    for group, path in files:
+        directory = base + ('config/' if source else '') + (group + '/' if group else '')
+        tmp = '.snom-' + secrets.token_hex(12) + path.suffix
+        step = directory + path.name
+        try:
+            request(settings, directory, 'Upload ' + step, '--ftp-create-dirs',
+                    '--upload-file', str(path), name=tmp)
+            headers = request(settings, directory, 'Größe ' + step, '--head', name=tmp)
+            size = re.search(rb'(?im)^Content-Length: (\d+)', headers)
+            if not size or int(size[1]) != path.stat().st_size:
+                raise OSError('Dateigröße stimmt nicht überein: ' + step)
+            request(settings, directory, 'Umbenennen ' + step,
+                    '--quote', '-RNFR ' + tmp, '--quote', '-RNTO ' + path.name)
+        except OSError:
+            try:
+                request(settings, directory, 'Aufräumen', '--quote', '-DELE ' + tmp)
+            except OSError:
+                pass
+            raise
 
 
 def setup():
@@ -97,7 +96,16 @@ def setup():
     if input('Ziel exklusiv reserviert und config vor Webzugriff geschützt [ja/Nein]? ') != 'ja':
         raise SystemExit('Einrichtung vor dem Upload abgebrochen.')
     settings = dict(host=host, user=user, password=password, port=port, root=root)
-    publish(settings)
+    while True:
+        try:
+            publish(settings)
+            break
+        except PermissionError as exc:
+            print(exc)
+            if input('Anmeldung erneut versuchen [ja/Nein]? ') != 'ja':
+                raise SystemExit('Einrichtung abgebrochen.')
+            settings['user'] = input('FTP-Benutzer: ').strip() or settings['user']
+            settings['password'] = getpass.getpass('FTP-Passwort: ')
     SETTINGS.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile('w', dir=SETTINGS.parent, delete=False) as out:
         json.dump(settings, out)
@@ -111,5 +119,5 @@ if __name__ == '__main__':
             setup()
         else:
             publish(json.loads(SETTINGS.read_text()), Path(sys.argv[1]))
-    except ftplib.all_errors + (ValueError, ET.ParseError) as exc:
+    except (OSError, ValueError, ET.ParseError) as exc:
         sys.exit(f'FTPS/Konfiguration: {exc}')

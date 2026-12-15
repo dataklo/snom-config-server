@@ -15,7 +15,7 @@ secret() { local __name="$1" __text="$2" __value; read -r -s -p "$__text: " __va
 echo "=== Snom Config Server – Ubuntu/Proxmox-CT Installer ==="
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y ca-certificates python3 git openssh-client util-linux
+apt-get install -y ca-certificates curl python3 git openssh-client util-linux
 python3 "$SOURCE_DIR/ops/hosting.py" setup
 
 read -r -p "Domain nur auf www gesetzt, HTTPS und HTTP-Passwortschutz aktiv [ja/Nein]? " protected

@@ -4,7 +4,7 @@ Auf einem frischen Ubuntu-26.04-LXC im Checkout `sudo bash ops/install.sh` ausf�
 Der Bootstrap `sudo bash install-ubuntu-ct.sh` lädt stattdessen den veröffentlichten main-Branch.
 
 1. Nach der Paketinstallation zuerst FTP-Host, Benutzer, Passwort, Port und Zielordner angeben.
-   Explizites FTPS mit gültigem Zertifikat, standardmäßig Port 21. Der Pfad ist relativ zum Login,
+   Explizites FTPS mit gültigem Zertifikat, standardmäßig Port 21. Der Installer verwendet curl und bietet bei abgelehnter Anmeldung eine erneute Eingabe an. Der Pfad ist relativ zum Login,
    standardmäßig `snom`, mit `.` direkt im Login-Verzeichnis. Ein eigenes Ziel außerhalb aller Webroots verwenden.
 2. Der Installer erstellt dort `www`, `config/fkey` und `config/global-settings` und lädt die PHP-Dateien hoch.
    Zugangsdaten liegen lokal in `/etc/snom-config/hosting.json` (0600).

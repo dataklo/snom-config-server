@@ -20,9 +20,9 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
                     '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost',
                     '-keyout', key, '-out', cert], check=True, stderr=subprocess.DEVNULL)
-    os.environ['SSL_CERT_FILE'] = str(cert)
+    os.environ['CURL_CA_BUNDLE'] = str(cert)
     hosting.SETTINGS = root / 'hosting.json'
-    password = secrets.token_hex()
+    password = secrets.token_hex() + chr(34) + chr(92) + ' :#ü'
     handler = TLS_FTPHandler
     handler.certfile = str(cert)
     handler.keyfile = str(key)
@@ -36,7 +36,10 @@ with tempfile.TemporaryDirectory() as tmp:
     try:
         for i in range(2):
             answers = ['localhost', 'test', str(server.socket.getsockname()[1]), '', 'ja']
-            with patch('builtins.input', side_effect=answers), patch('getpass.getpass', return_value=password):
+            if i == 0:
+                answers.extend(['ja', ''])
+            passwords = ['incorrect', password] if i == 0 else [password]
+            with patch('builtins.input', side_effect=answers), patch('getpass.getpass', side_effect=passwords):
                 hosting.setup()
             assert hosting.SETTINGS.stat().st_mode & 0o777 == 0o600
             site = web / 'snom'
