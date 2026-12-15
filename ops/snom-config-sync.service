@@ -19,7 +19,7 @@ ProtectControlGroups=yes
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 MemoryDenyWriteExecute=yes
 LockPersonality=yes
-ReadWritePaths=@SITE_ROOT@/private/config /var/lib/snom-config-server /var/lock /tmp
+ReadWritePaths=/var/lib/snom-config-server /var/lock /tmp
 
 [Install]
 WantedBy=multi-user.target

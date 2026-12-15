@@ -1,0 +1,53 @@
+import logging
+import os
+from pathlib import Path
+import secrets
+import subprocess
+import tempfile
+import threading
+from unittest.mock import patch
+
+from pyftpdlib.authorizers import DummyAuthorizer
+from pyftpdlib.handlers import TLS_FTPHandler
+from pyftpdlib.servers import FTPServer
+import hosting
+
+logging.disable(logging.INFO)
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    cert = root / 'cert.pem'
+    key = root / 'key.pem'
+    subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
+                    '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost',
+                    '-keyout', key, '-out', cert], check=True, stderr=subprocess.DEVNULL)
+    os.environ['SSL_CERT_FILE'] = str(cert)
+    hosting.SETTINGS = root / 'hosting.json'
+    password = secrets.token_hex()
+    handler = TLS_FTPHandler
+    handler.certfile = str(cert)
+    handler.keyfile = str(key)
+    handler.tls_control_required = handler.tls_data_required = True
+    handler.authorizer = DummyAuthorizer()
+    web = root / 'web'
+    web.mkdir()
+    handler.authorizer.add_user('test', password, str(web), perm='elradfmwMT')
+    server = FTPServer(('127.0.0.1', 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        for i in range(2):
+            answers = ['localhost', 'test', str(server.socket.getsockname()[1]), '', 'ja']
+            with patch('builtins.input', side_effect=answers), patch('getpass.getpass', return_value=password):
+                hosting.setup()
+            assert hosting.SETTINGS.stat().st_mode & 0o777 == 0o600
+            site = web / 'snom'
+            for path in hosting.PUBLIC.glob('*.php'):
+                assert (site / 'www' / path.name).read_bytes() == path.read_bytes()
+            for group in hosting.GROUPS:
+                assert (site / 'config' / group).is_dir()
+            source = Path('example-config-repo/Config')
+            hosting.publish(hosting.json.loads(hosting.SETTINGS.read_text()), source)
+            for path in source.rglob('*'):
+                if path.is_file():
+                    assert (site / 'config' / path.relative_to(source)).read_bytes() == path.read_bytes()
+    finally:
+        server.close_all()

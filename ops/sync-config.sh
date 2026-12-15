@@ -5,12 +5,12 @@ ENV_FILE="${SNOM_SYNC_ENV:-/etc/snom-config/sync.env}"
 [[ -r "$ENV_FILE" ]] || { echo "Konfiguration fehlt: $ENV_FILE" >&2; exit 1; }
 # shellcheck disable=SC1090
 source "$ENV_FILE"
-: "${REPO_SSH_URL:?}" "${BRANCH:?}" "${TARGET_DIR:?}" "${KEY_PATH:?}" "${KNOWN_HOSTS:?}"
+: "${REPO_SSH_URL:?}" "${BRANCH:?}" "${KEY_PATH:?}" "${KNOWN_HOSTS:?}"
 
 STATE_DIR=/var/lib/snom-config-server
 TMP_DIR="$(mktemp -d /tmp/snom-config-sync.XXXXXX)"
 trap 'rm -rf "$TMP_DIR"' EXIT
-install -d -m 0750 "$TARGET_DIR" "$STATE_DIR"
+install -d -m 0700 "$STATE_DIR"
 exec 9>/var/lock/snom-config-sync.lock
 flock -n 9 || { echo "Sync läuft bereits – übersprungen."; exit 0; }
 
@@ -18,7 +18,7 @@ export GIT_SSH_COMMAND="ssh -i $KEY_PATH -o IdentitiesOnly=yes -o UserKnownHosts
 remote_head="$(git ls-remote --heads "$REPO_SSH_URL" "$BRANCH" | awk 'NR==1 {print $1}')"
 [[ -n "$remote_head" ]] || { echo "Remote-Commit nicht gefunden." >&2; exit 1; }
 last_file="$STATE_DIR/last_synced_commit"
-[[ ! -f "$last_file" || "$(cat "$last_file")" != "$remote_head" ]] || { echo "Kein Update verfügbar ($remote_head)."; exit 0; }
+[[ /etc/snom-config/hosting.json -nt "$last_file" || "$ENV_FILE" -nt "$last_file" || ! -f "$last_file" || "$(cat "$last_file")" != "$remote_head" ]] || { echo "Kein Update verfügbar ($remote_head)."; exit 0; }
 
 git clone --quiet --depth 1 --branch "$BRANCH" --single-branch "$REPO_SSH_URL" "$TMP_DIR/repo"
 SOURCE="$TMP_DIR/repo/config"
@@ -49,10 +49,6 @@ tree.write(p, encoding="utf-8", xml_declaration=True)
 PY
 fi
 
-STAGE="$TMP_DIR/stage"
-install -d "$STAGE"
-rsync -a "$SOURCE/" "$STAGE/"
-chown -R root:www-data "$STAGE"; find "$STAGE" -type d -exec chmod 0750 {} +; find "$STAGE" -type f -exec chmod 0640 {} +
-rsync -a --delete "$STAGE/" "$TARGET_DIR/"
+python3 "$(dirname "$0")/hosting.py" "$SOURCE"
 printf '%s\n' "$remote_head" > "$last_file"
 echo "Sync abgeschlossen: $remote_head"
