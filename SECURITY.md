@@ -1,22 +1,14 @@
-# Security Hardening Guide
+# Sicherheit beim Betrieb
 
-## 1) Netzwerkgrenze
-- Server nur auf privaten Interfaces betreiben oder an Proxy-Netz binden.
-- Optional im Installer `TRUSTED_PROXY_CIDR` setzen, damit nur dein externer Proxy zugreifen darf.
-
-## 2) Authentifizierung
-- Starke, lange Passwörter für URL-Login und Telefon-HTTP-Login verwenden.
-- Passwort-Rotation regelmäßig durchführen.
-
-## 3) Sync-Sicherheit
-- Deploy-Key nur **Read-Only** in GitHub eintragen.
-- Key-Rechte: `0600`, keine Weitergabe.
-
-## 4) Host-Härtung
-- Unattended Security Updates aktivieren.
-- `fail2ban` für Auth-Bruteforce aktivieren.
-- Firewall: nur Port 8080 aus Proxy-Netz erreichbar.
-
-## 5) Monitoring
-- `journalctl -u snom-config-sync.service` auf Fehler prüfen.
-- `fail2ban-client status` regelmäßig prüfen.
+- Auf dem LXC benötigt der Sync ausgehendes HTTPS zu api.github.com und codeload.github.com
+  sowie explizites FTPS einschließlich der passiven Datenverbindungen zum Hoster.
+  Der öffentliche Bootstrap benötigt zusätzlich github.com. Es sind keine eingehenden Ports nötig.
+- Nur das Verzeichnis www beim Hoster veröffentlichen. HTTPS und HTTP Basic Auth dort einrichten.
+  Das Verzeichnis config enthält sensible Daten. PHP muss es lesen können.
+- Einen Fine-grained Token mit Leserecht für die Inhalte genau eines GitHub-Repositories verwenden.
+  Nur vertrauenswürdigen Personen Schreibzugriff auf Telefonprofile geben.
+- /etc/snom-config/hosting.json und /etc/snom-config/source.json enthalten Zugangsdaten im Klartext.
+  Nur root darf diese Dateien lesen (0600). Auch Sicherungen schützen. Für die Rotation den
+  Installer erneut starten, FTPS beibehalten und die Quelle neu einrichten.
+- Den alten Deploy Key und alte Token nach erfolgreichem Wechsel widerrufen, sofern keine
+  anderen Dienste sie verwenden. Alte Zugangsdaten werden beim Umstieg nicht automatisch gelöscht.

@@ -11,6 +11,9 @@ from pyftpdlib.authorizers import DummyAuthorizer
 from pyftpdlib.handlers import TLS_FTPHandler
 from pyftpdlib.servers import FTPServer
 import hosting
+import sync
+import snapshot
+from test_snapshot import fixture
 
 logging.disable(logging.INFO)
 with tempfile.TemporaryDirectory() as tmp:
@@ -52,5 +55,24 @@ with tempfile.TemporaryDirectory() as tmp:
             for path in source.rglob('*'):
                 if path.is_file():
                     assert (site / 'config' / path.relative_to(source)).read_bytes() == path.read_bytes()
+        sync.CONFIG = root / 'source.json'
+        sync.STATE = root
+        sync.save(sync.CONFIG, dict(repo='a/b', branch='main', token='test',
+                                   http_user='admin', http_pass='A&B', generation='test'))
+        with patch('snapshot.revision', return_value='a' * 40), patch('snapshot.download', return_value=fixture()):
+            sync.main('run')
+            body = (site / 'config/global-settings/default.xml').read_text()
+            assert 'A&amp;B' in body
+            assert 'admin' in body
+            sync.main('run')
+        if os.getenv('SNOM_TEST_PUBLIC') == '1':
+            repo = 'dataklo/snom-config-server'
+            sha = snapshot.revision(repo, 'main', None)
+            folder = root / 'github'
+            snapshot.stage(snapshot.download(repo, sha, None), folder, 'example-config-repo/')
+            hosting.publish(hosting.json.loads(hosting.SETTINGS.read_text()), folder)
+            for _, path in hosting.configuration(folder):
+                assert path.read_bytes() == (site / 'config' / path.relative_to(folder)).read_bytes()
+            print('GitHub → lokales FTPS erfolgreich', sha)
     finally:
         server.close_all()

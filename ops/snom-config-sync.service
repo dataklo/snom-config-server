@@ -5,10 +5,11 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
+UMask=0077
 User=root
 Group=root
-WorkingDirectory=@APP_DIR@
-ExecStart=@APP_DIR@/ops/sync-config.sh
+WorkingDirectory=/opt/snom-config-server
+ExecStart=/usr/bin/python3 -B /opt/snom-config-server/ops/sync.py run
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
@@ -19,7 +20,7 @@ ProtectControlGroups=yes
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 MemoryDenyWriteExecute=yes
 LockPersonality=yes
-ReadWritePaths=/var/lib/snom-config-server /var/lock /tmp
+ReadWritePaths=/var/lib/snom-config-server
 
 [Install]
 WantedBy=multi-user.target

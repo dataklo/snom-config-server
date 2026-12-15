@@ -9,18 +9,61 @@ Der Bootstrap `sudo bash install-ubuntu-ct.sh` lädt stattdessen den veröffentl
 2. Der Installer erstellt dort `www`, `config/fkey` und `config/global-settings` und lädt die PHP-Dateien hoch.
    Zugangsdaten liegen lokal in `/etc/snom-config/hosting.json` (0600).
 3. Beim Hoster nur `www` als Domainziel setzen, HTTPS und HTTP Basic Auth aktivieren und erst dann bestätigen.
-4. GitHub-SSH-URL, Branch, Intervall und Telefonzugang angeben. Den angezeigten öffentlichen Deploy Key
-   im privaten Repository nur zum Lesen freigeben. Erwartet werden `config` oder `Config`, beide XML-Ordner
-   mit je einer `default.xml` und eine `mac.json` oder `macs.json` mit einem JSON-Objekt.
-5. Der erste Sync überträgt die XML-Dateien und die MAC-Zuordnung. Danach prüft der systemd-Timer
-   standardmäßig alle 15 Minuten den Git-Stand. Status mit `journalctl -u snom-config-sync.service` prüfen.
+4. Für ein bestehendes FTPS-Ziel beim Neustart **1 = Fortsetzen** wählen.
+   Damit bleiben PHP und Zugangsdaten unverändert. Für PHP-Updates Option 2 wählen.
+5. GitHub-Repository und Branch angeben. Der Abruf erfolgt über die GitHub REST API.
+   Ein Fine-grained Token mit **Contents → Read-only** für das private Repository genügt.
+   Token verdeckt eingeben oder `@/root/token.txt` für eine lokale, nur für root lesbare Datei.
+   Für die GitHub-Anmeldung werden keine Schreibrechte benötigt. Bei HTTP 401 den eingegebenen
+   Token und dessen Ablauf prüfen, bei 403 Freigabe und API-Limit, bei 404 auch den Branchnamen.
+6. Nach erfolgreicher Branchprüfung den Telefonzugang eingeben. Die Einrichtung prüft das Archiv
+   vor dem Speichern der Quelle. Anschließend das Intervall in Minuten wählen (Standard 15).
+
+## Betrieb und Wiederanlauf
+
+Der öffentliche Bootstrap nutzt Git über HTTPS nur zum Laden der Anwendung. Der laufende Dienst
+fragt den Branch bei `api.github.com` ab und lädt bei Änderungen ein ZIP zum konkreten Commit
+über HTTPS von GitHub und `codeload.github.com`. Beide Hosts müssen erreichbar sein.
+SSH-Schlüssel und alte Git-Einstellungen werden für den Abruf nicht verwendet.
+Die API erhält den Token ausschließlich als HTTP-Header. Der Download folgt nur HTTPS-Weiterleitungen
+zu codeload.github.com und sendet den Token dabei nicht mit.
+
+Erwartet wird `config` oder `Config` im Hauptverzeichnis, mit `fkey/default.xml`,
+`global-settings/default.xml` und einer `mac.json` oder `macs.json` als JSON-Objekt.
+Weitere XML-Dateien in den beiden Ordnern sind erlaubt. Archiv und ausgewählte entpackte
+Dateien dürfen jeweils höchstens 32 MiB umfassen. Der Dienst ersetzt vorhandene Elemente
+`http_user` und `http_pass` in `global-settings/default.xml` in der temporären Kopie.
+
+```bash
+# Quelle prüfen ohne Upload
+sudo python3 /opt/snom-config-server/ops/sync.py check
+# Normalen Lauf anfordern
+sudo systemctl start snom-config-sync.service
+# Unveränderten Stand erneut übertragen
+sudo python3 /opt/snom-config-server/ops/sync.py force
+sudo journalctl -u snom-config-sync.service -n 30 --no-pager
+sudo systemctl list-timers snom-config-sync.timer
+```
+
+Der Dienst merkt sich einen Commit erst nach erfolgreicher Übertragung. Bei geänderten
+Zugangsdaten oder einem abgebrochenen Upload wird auch derselbe Commit erneut übertragen.
+Bei einem Fehler im ersten Upload bleibt der Timer für den nächsten Versuch aktiv.
 
 Uploads ersetzen gleichnamige Dateien einzeln nach Größenprüfung per Umbenennung. Der Hoster muss SIZE und
 Umbenennen mit Ersetzen unterstützen. Bei einem Abbruch kann ein Mischstand entstehen. Der nächste Lauf
 versucht die Veröffentlichung erneut. Entfernte Dateien bleiben auf dem Webspace und müssen dort separat
 gelöscht werden. Eine alte lokale Serverinstallation wird nicht automatisch deaktiviert.
 
-Lokaler FTPS-Test mit pyftpdlib, pyOpenSSL und OpenSSL über `PYTHONPATH=ops python3 tests/ftps.py`.
+## Tests
+
+```bash
+bash tests/install.sh
+PYTHONPATH=ops python3 tests/test_snapshot.py
+# Lokaler FTPS-Server benötigt pyftpdlib, pyOpenSSL, OpenSSL und curl
+PYTHONPATH=ops python3 tests/ftps.py
+# Zusätzlich echte öffentliche GitHub-Beispieldaten an lokalen FTPS-Server übertragen
+SNOM_TEST_PUBLIC=1 PYTHONPATH=ops python3 tests/ftps.py
+```
 
 ## Webroot und Abruf
 

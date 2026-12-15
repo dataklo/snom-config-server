@@ -1,5 +1,5 @@
 [Unit]
-Description=Run Snom config sync every 15 minutes
+Description=Run Snom config sync periodically
 
 [Timer]
 OnBootSec=2min
