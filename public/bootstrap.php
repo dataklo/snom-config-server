@@ -34,6 +34,10 @@ function snomAudit(string $endpoint, int $status, string $detail = ''): void
     $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
     $user = $_SERVER['PHP_AUTH_USER'] ?? '-';
     $uri = $_SERVER['REQUEST_URI'] ?? '-';
+    if ($endpoint === 'vpn') {
+        $user = '-';
+        $uri = '/vpn';
+    }
     $line = sprintf(
         "%s ip=%s user=%s endpoint=%s status=%d uri=%s detail=%s\n",
         gmdate('c'),

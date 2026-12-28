@@ -1,4 +1,5 @@
 import logging
+import sys
 import os
 from pathlib import Path
 import secrets
@@ -55,6 +56,20 @@ with tempfile.TemporaryDirectory() as tmp:
             for path in source.rglob('*'):
                 if path.is_file():
                     assert (site / 'config' / path.relative_to(source)).read_bytes() == path.read_bytes()
+        private = site / 'conf/vpn'
+        assert (private / 'state').is_dir()
+        (private / 'pass/test.txt').write_text('keep')
+        (site / 'www/fkey.php').write_text('keep')
+        (site / 'www/vpn-download.php').unlink()
+        cli = root / 'ops/hosting.py'
+        cli.parent.mkdir()
+        (root / 'public').symlink_to(hosting.PUBLIC, target_is_directory=True)
+        cli.write_text(Path(hosting.__file__).read_text().replace(
+            '/etc/snom-config/hosting.json', str(hosting.SETTINGS)))
+        subprocess.run([sys.executable, cli, '--vpn-update'], cwd=root, check=True)
+        assert (site / 'www/vpn-download.php').is_file()
+        assert (site / 'www/fkey.php').read_text() == 'keep'
+        assert (private / 'pass/test.txt').read_text() == 'keep'
         sync.CONFIG = root / 'source.json'
         sync.STATE = root
         sync.save(sync.CONFIG, dict(repo='a/b', branch='main', token='test',

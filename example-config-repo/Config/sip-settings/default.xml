@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phone-settings e="2">
+  <user_host idx="1" perm="RW">sip.example.org</user_host>
+</phone-settings>

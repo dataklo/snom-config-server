@@ -6,7 +6,7 @@ Der Bootstrap `sudo bash install-ubuntu-ct.sh` lädt stattdessen den veröffentl
 1. Nach der Paketinstallation zuerst FTP-Host, Benutzer, Passwort, Port und Zielordner angeben.
    Explizites FTPS mit gültigem Zertifikat, standardmäßig Port 21. Der Installer verwendet curl und bietet bei abgelehnter Anmeldung eine erneute Eingabe an. Der Pfad ist relativ zum Login,
    standardmäßig `snom`, mit `.` direkt im Login-Verzeichnis. Ein eigenes Ziel außerhalb aller Webroots verwenden.
-2. Der Installer erstellt dort `www`, `config/fkey` und `config/global-settings` und lädt die PHP-Dateien hoch.
+2. Der Installer erstellt dort `www`, `config/fkey`, `config/global-settings` und `config/sip-settings` und lädt die PHP-Dateien hoch.
    Zugangsdaten liegen lokal in `/etc/snom-config/hosting.json` (0600).
 3. Beim Hoster nur `www` als Domainziel setzen, HTTPS und HTTP Basic Auth aktivieren und erst dann bestätigen.
 4. Für ein bestehendes FTPS-Ziel beim Neustart **1 = Fortsetzen** wählen.
@@ -30,7 +30,7 @@ zu codeload.github.com und sendet den Token dabei nicht mit.
 
 Erwartet wird `config` oder `Config` im Hauptverzeichnis, mit `fkey/default.xml`,
 `global-settings/default.xml` und einer `mac.json` oder `macs.json` als JSON-Objekt.
-Weitere XML-Dateien in den beiden Ordnern sind erlaubt. Archiv und ausgewählte entpackte
+Optional ist `sip-settings` mit `default.xml`. Weitere XML-Dateien in diesen Ordnern sind erlaubt. Archiv und ausgewählte entpackte
 Dateien dürfen jeweils höchstens 32 MiB umfassen. Der Dienst ersetzt vorhandene Elemente
 `http_user` und `http_pass` in `global-settings/default.xml` in der temporären Kopie.
 
@@ -75,11 +75,13 @@ site/
 ├── config/
 │   ├── fkey/default.xml
 │   ├── global-settings/default.xml
+│   ├── sip-settings/default.xml (optional)
 │   └── mac.json
 └── www/
     ├── bootstrap.php
     ├── fkey.php
     ├── global-settings.php
+    ├── sip-settings.php
     ├── snomD385.php
     └── snomD785.php
 ```
@@ -89,8 +91,29 @@ Der Ordner darf über keine andere Domain, keinen Alias und keinen symbolischen 
 Aktiviere HTTPS und HTTP Basic Auth beim Hoster vor dem Hochladen echter Daten.
 Die PHP-Skripte selbst prüfen keine Zugangsdaten. Prüfe ohne Anmeldung auf HTTP 401
 und mit Anmeldung auf HTTP 200 für `/fkey.php?file=default` und `/global-settings.php?file=default`.
+Bei vorhandener SIP-Konfiguration auch `/sip-settings.php?file=default` prüfen.
 Direkte Anfragen an `/config/mac.json` und `/config/fkey/default.xml` müssen auch angemeldet 403 oder 404 liefern.
 
 Der Parameter `file` wählt einen Dateinamen mit optionaler Endung `.xml` im jeweiligen Unterordner.
 Ohne Parameter gilt `default.xml`. Die MAC-Datei wird nicht über PHP ausgeliefert.
 Ein lokaler Test mit Beispieldaten läuft über `bash tests/webroot.sh` (PHP CLI und curl).
+
+## SIP-Einstellungen nachrüsten
+
+Im aktualisierten Checkout `sudo bash ops/install.sh` ausführen und beim bestehenden
+FTPS-Ziel Option 2 wählen, damit auch `www/sip-settings.php` hochgeladen wird.
+Im Konfigurationsrepository `Config/sip-settings/default.xml` anlegen.
+In der Provisionierungsdatei unter `<setting-files>` ergänzen:
+
+```xml
+<file url="https://snom.dataklo.de/sip-settings.php?file=default"/>
+```
+
+Der Dienst überträgt die SIP-XML unverändert. Gemeinsame Dateien eignen sich
+für den SIP-Server. Individuelle SIP-Zugangsdaten gehören in die geschützte
+gerätespezifische Konfiguration. Der Endpunkt prüft keine MAC-Zuordnung.
+
+## OpenVPN für die Verwaltung des Snom D385
+
+[Einrichtung, Update und Wiederherstellung](VPN.md). Die VPN-Endpunkte sind optional.
+Lokaler Integrationstest mit Python 3 und PHP 8 mit DOM aus dem Checkout: `python3 tests/vpn.py`.

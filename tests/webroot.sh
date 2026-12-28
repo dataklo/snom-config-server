@@ -20,7 +20,7 @@ check_http() {
     status=$(curl -sS -o "$site/body" -w '%{http_code}' "$base/$2")
     [[ "$status" == "$1" ]] || { echo "$2 HTTP $status, erwartet $1"; exit 1; }
 }
-for endpoint in fkey global-settings; do
+for endpoint in fkey global-settings sip-settings; do
     for suffix in '' '?file=default' '?file=default.xml'; do
         check_http 200 "$endpoint.php$suffix"
         cmp "$site/body" "$site/config/$endpoint/default.xml"

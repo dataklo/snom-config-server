@@ -1,0 +1,32 @@
+client
+dev tun
+proto udp
+
+remote vpn.lbs-stb.de 1195
+
+resolv-retry infinite
+nobind
+
+persist-key
+persist-tun
+
+ca /openvpn/ca.crt
+cert /openvpn/client.crt
+key /openvpn/client.key
+
+tls-auth /openvpn/ta.key 1
+remote-cert-tls server
+
+auth-user-pass /openvpn/pass.txt
+
+cipher AES-256-CBC
+auth SHA1
+reneg-sec 0
+
+route-nopull
+route 192.168.11.0 255.255.255.0
+
+ping 10
+ping-restart 60
+
+verb 3

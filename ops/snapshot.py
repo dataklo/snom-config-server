@@ -79,7 +79,7 @@ def stage(data, target, prefix=''):
             if stat.S_IFMT(item.external_attr >> 16) not in (0, stat.S_IFREG):
                 raise ValueError('Verknüpfungen in config sind unzulässig.')
             if name not in ('mac.json', 'macs.json') and not re.fullmatch(
-                    r'(fkey|global-settings)/[A-Za-z0-9_-][A-Za-z0-9._-]*\.xml', name):
+                    r'(fkey|global-settings|sip-settings)/[A-Za-z0-9_-][A-Za-z0-9._-]*\.xml', name):
                 if name.endswith('.xml'):
                     raise ValueError('Ungültiger XML-Pfad in config.')
                 continue

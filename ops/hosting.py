@@ -10,13 +10,15 @@ import xml.etree.ElementTree as ET
 
 SETTINGS = Path('/etc/snom-config/hosting.json')
 PUBLIC = Path(__file__).resolve().parents[1] / 'public'
-GROUPS = ('fkey', 'global-settings')
+GROUPS = ('fkey', 'global-settings', 'sip-settings')
 
 
 def configuration(source):
     files = []
     for group in GROUPS:
         folder = source / group
+        if group == 'sip-settings' and not folder.exists():
+            continue
         if not (folder / 'default.xml').is_file():
             raise ValueError(f'{group}/default.xml fehlt.')
         for path in sorted(folder.glob('*.xml')):
@@ -52,15 +54,25 @@ def request(settings, directory, step, *args, name=''):
     return result.stdout
 
 
-def publish(settings, source=None):
-    files = configuration(source) if source else []
+def publish(settings, source=None, *, vpn_only=False):
+    if vpn_only:
+        files = [('www', PUBLIC / name) for name in
+                 ('vpn.php', 'vpn-settings.php', 'vpn-download.php')]
+        if source is not None or not all(path.is_file() for _, path in files):
+            raise ValueError('VPN-Update aus dem vollständigen Checkout starten.')
+    elif source:
+        files = configuration(source)
+    else:
+        files = [('www', p) for p in sorted(PUBLIC.glob('*.php'))]
     root = settings['root']
     base = '' if root == '.' else root + '/'
     request(settings, '', 'Anmeldung und Verzeichnisliste')
     if not source:
-        for folder in ('www', 'config', *(f'config/{g}' for g in GROUPS)):
+        folders = ['www', 'conf/vpn/pass', 'conf/vpn/state']
+        if not vpn_only:
+            folders.extend(f'config/{g}' for g in GROUPS)
+        for folder in folders:
             request(settings, base + folder + '/', 'Ordner ' + folder, '--ftp-create-dirs')
-        files = [('www', p) for p in sorted(PUBLIC.glob('*.php'))]
     for group, path in files:
         directory = base + ('config/' if source else '') + (group + '/' if group else '')
         tmp = '.snom-' + secrets.token_hex(12) + path.suffix
@@ -117,6 +129,11 @@ if __name__ == '__main__':
     try:
         if sys.argv[1:] == ['setup']:
             setup()
+        elif sys.argv[1:] == ['--vpn-update']:
+            publish(json.loads(SETTINGS.read_text()), vpn_only=True)
+            print('VPN-Update erfolgreich: 3 PHP-Dateien per FTPS hochgeladen.')
+        elif len(sys.argv) != 2 or sys.argv[1].startswith('-'):
+            sys.exit('Aufruf: hosting.py setup | --vpn-update | KONFIGURATIONSORDNER')
         else:
             publish(json.loads(SETTINGS.read_text()), Path(sys.argv[1]))
     except (OSError, ValueError, ET.ParseError) as exc:

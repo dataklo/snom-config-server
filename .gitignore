@@ -1,0 +1,9 @@
+/conf/*
+!/conf/vpn/
+/conf/vpn/*
+!/conf/vpn/vpn.cnf
+*.key
+*.crt
+*.ovpn
+*.tar
+__pycache__/

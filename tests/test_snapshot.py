@@ -34,6 +34,17 @@ class SnapshotTest(unittest.TestCase):
             self.enterContext(patch.object(obj, attr, value))
         hosting.SETTINGS.write_text('{}')
 
+    def test_optional_sip_settings(self):
+        folder = self.root / 'config'
+        snapshot.stage(fixture(), folder)
+        sip = folder / 'sip-settings/default.xml'
+        self.assertIn(('sip-settings', sip), hosting.configuration(folder))
+        sip.rename(sip.with_name('office.xml'))
+        with self.assertRaisesRegex(ValueError, 'sip-settings/default'):
+            hosting.configuration(folder)
+        sip.parent.rename(self.root / 'unused')
+        self.assertNotIn('sip-settings', dict(hosting.configuration(folder)))
+
     def test_api_errors(self):
         for status in (401, 403, 404, 429, 502):
             with patch('snapshot.build_opener') as opener:

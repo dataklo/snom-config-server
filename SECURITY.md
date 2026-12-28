@@ -12,3 +12,8 @@
   Installer erneut starten, FTPS beibehalten und die Quelle neu einrichten.
 - Den alten Deploy Key und alte Token nach erfolgreichem Wechsel widerrufen, sofern keine
   anderen Dienste sie verwenden. Alte Zugangsdaten werden beim Umstieg nicht automatisch gelöscht.
+
+VPN-Geräte benötigen zusätzlich eine eigene vom Webserver verifizierte Identität
+(siehe [VPN.md](VPN.md)). Keine VPN-Geheimnisse in Git, im Webroot oder in Logs.
+Der PHP-Prozess darf nur in `conf/vpn/state` schreiben. Bei Verlust eines Geräts
+dessen HTTP- und VPN-Zugang sperren und betroffene gemeinsame Schlüssel rotieren.
