@@ -68,7 +68,7 @@ def publish(settings, source=None, *, vpn_only=False):
     base = '' if root == '.' else root + '/'
     request(settings, '', 'Anmeldung und Verzeichnisliste')
     if not source:
-        folders = ['www', 'conf/vpn/pass', 'conf/vpn/state']
+        folders = ['www', 'config/vpn/pass', 'config/vpn/state', 'config/vpn/clients']
         if not vpn_only:
             folders.extend(f'config/{g}' for g in GROUPS)
         for folder in folders:

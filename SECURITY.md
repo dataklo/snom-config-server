@@ -15,5 +15,5 @@
 
 VPN-Geräte benötigen zusätzlich eine eigene vom Webserver verifizierte Identität
 (siehe [VPN.md](VPN.md)). Keine VPN-Geheimnisse in Git, im Webroot oder in Logs.
-Der PHP-Prozess darf nur in `conf/vpn/state` schreiben. Bei Verlust eines Geräts
+Der PHP-Prozess darf nur in `config/vpn/state` schreiben. Bei Verlust eines Geräts
 dessen HTTP- und VPN-Zugang sperren und betroffene gemeinsame Schlüssel rotieren.

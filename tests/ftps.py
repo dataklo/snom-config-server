@@ -56,8 +56,11 @@ with tempfile.TemporaryDirectory() as tmp:
             for path in source.rglob('*'):
                 if path.is_file():
                     assert (site / 'config' / path.relative_to(source)).read_bytes() == path.read_bytes()
-        private = site / 'conf/vpn'
+        private = site / 'config/vpn'
         assert (private / 'state').is_dir()
+        assert (private / 'clients').is_dir()
+        assert not (site / 'conf').exists()
+        (private / 'vpn.cnf').write_text('keep')
         (private / 'pass/test.txt').write_text('keep')
         (site / 'www/fkey.php').write_text('keep')
         (site / 'www/vpn-download.php').unlink()
@@ -79,6 +82,8 @@ with tempfile.TemporaryDirectory() as tmp:
             body = (site / 'config/global-settings/default.xml').read_text()
             assert 'A&amp;B' in body
             assert 'admin' in body
+            assert (private / 'vpn.cnf').read_text() == 'keep'
+            assert (private / 'pass/test.txt').read_text() == 'keep'
             sync.main('run')
         if os.getenv('SNOM_TEST_PUBLIC') == '1':
             repo = 'dataklo/snom-config-server'

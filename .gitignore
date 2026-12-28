@@ -1,7 +1,8 @@
-/conf/*
-!/conf/vpn/
-/conf/vpn/*
-!/conf/vpn/vpn.cnf
+/conf/
+/config/*
+!/config/vpn/
+/config/vpn/*
+!/config/vpn/vpn.cnf
 *.key
 *.crt
 *.ovpn

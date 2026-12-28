@@ -69,7 +69,7 @@ with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
     site = Path(tmp)
     shutil.copytree('public', site / 'www')
     (site / 'tmp').mkdir()
-    base = site / 'conf/vpn'
+    base = site / 'config/vpn'
     (base / 'pass').mkdir(parents=True)
     (base / 'state').mkdir()
     client = base / 'clients' / B
@@ -80,12 +80,12 @@ with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
         (base / name).write_bytes(os.urandom(512))
     for name in ['client.crt', 'client.key']:
         (client / name).write_bytes(os.urandom(513))
-    shutil.copy('conf/vpn/vpn.cnf', base)
+    shutil.copy('config/vpn/vpn.cnf', base)
     a, b = server(stack, site, A), server(stack, site, B)
     anonymous = server(stack, site, '')
     http = server(stack, site, A, False)
     conn = HTTPConnection("127.0.0.1", a, timeout=5)
-    conn.request("GET", f"/conf/vpn/pass/{A}.txt")
+    conn.request("GET", f"/config/vpn/pass/{A}.txt")
     assert conn.getresponse().status == 404
     conn.close()
     for endpoint in ['settings', 'download']:

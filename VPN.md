@@ -1,7 +1,7 @@
 # OpenVPN-Management für Snom D385
 
 Zielsystem ist Firmware 10.1.241.12 mit UniFi UDM Pro. Die Vorlage
-[conf/vpn/vpn.cnf](conf/vpn/vpn.cnf) nutzt UDP zu vpn.lbs-stb.de Port 1195.
+[config/vpn/vpn.cnf](config/vpn/vpn.cnf) nutzt UDP zu vpn.lbs-stb.de Port 1195.
 `route-nopull` und die einzelne Route nach 192.168.11.0/24 lassen den lokalen
 Standardweg für sipgate und RTP bestehen. Auf der UDM den Rückweg zum VPN-Netz
 192.168.205.0/24 und Firewallregeln für die benötigten Managementdienste einrichten.
@@ -11,6 +11,11 @@ mit Richtung 1 und Zertifikate vorab mit dem tatsächlichen UniFi-Export abgleic
 Die Vorlage wird bytegenau ausgeliefert. Kein redirect-gateway ergänzen.
 
 ## Hosting und Update
+
+Bei einem Wechsel von `conf/vpn` vorhandene private Dateien vor dem Update per FTPS
+nach `config/vpn` neben den XML-Ordnern kopieren. Vorhandene Zieldateien erhalten.
+Bei leeren Altordnern genügt Schritt 3, danach die Dateien gemäß Schritt 4 hinterlegen.
+Das Update erstellt `pass`, `state` und `clients` und lässt den alten Ordner unangetastet.
 
 1. Nur `www/` als Domainziel zulassen. Auch über andere Domains, Aliase und
    Symlinks darf weder `conf/` noch `config/` erreichbar sein. HTTP am Hoster
@@ -44,7 +49,7 @@ Die Vorlage wird bytegenau ausgeliefert. Kein redirect-gateway ergänzen.
    kopieren. Keine Schlüssel oder Passwortdateien ins Git-Repository legen.
 
 ```text
-conf/vpn/
+config/vpn/
   vpn.cnf
   ca.crt
   client.crt

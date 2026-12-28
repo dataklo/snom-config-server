@@ -91,7 +91,7 @@ function vpnServe(bool $download): void
     }
     snomMaintenanceGuard('vpn');
     clearstatcache(true);
-    $base = dirname(__DIR__) . '/conf/vpn';
+    $base = dirname(__DIR__) . '/config/vpn';
     if (realpath($base) !== $base) {
         vpnError(503);
     }
