@@ -1,3 +1,5 @@
+from hashlib import sha256
+from urllib.parse import parse_qs, urlsplit
 """Simulate trusted TLS and client address server variables on isolated loopback PHP servers."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
@@ -40,6 +42,8 @@ def server(stack, site, user, secure=True):
 
 
 def get(port, endpoint, token, status=200, method='GET', headers=None):
+    if endpoint == 'download' and status == 200 and '&' not in token:
+        token = get(port, 'settings', token + '&force=1').split('token=', 1)[1]
     conn = HTTPConnection('127.0.0.1', port, timeout=5)
     conn.request(method, f'/vpn-{endpoint}.php?token={token}', headers=headers or {})
     response = conn.getresponse()
@@ -55,9 +59,15 @@ def get(port, endpoint, token, status=200, method='GET', headers=None):
         assert response.headers['Content-Type'] == 'application/xml; charset=UTF-8'
         root = ET.fromstring(data)
         assert root.tag == 'phone-settings' and root.findtext('vpn_on') == 'on'
-        assert all(node.get('perm') == 'R' for node in root)
+        assert root.find('vpn_on').get('perm') == 'R'
+        if root.find('vpn_tarball_url') is not None:
+            assert root.find('vpn_tarball_url').get('perm') == 'RW'
+            assert b'&amp;v=' in data and b'&amp;sig=' in data
         return root.findtext('vpn_tarball_url')
     assert response.headers['Content-Type'] == 'application/x-tar'
+    params = parse_qs('token=' + token)
+    assert params['v'] == [sha256(data).hexdigest()]
+    token = params['token'][0]
     assert response.headers['Content-Disposition'] == f'attachment; filename="vpnclient-{token}.tar"'
     assert int(response.headers['Content-Length']) == len(data)
     with tarfile.open(fileobj=BytesIO(data), mode='r:') as archive:
@@ -110,8 +120,15 @@ with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
     (base / 'ca.crt').unlink()
     get(a, 'download', A, 503)
     (base / 'ca.crt').write_bytes(os.urandom(512))
+    url = get(a, 'settings', A)
+    assert url.startswith(f'https://snom.dataklo.de/vpn-download.php?token={A}&v=')
+    signed = urlsplit(url).query.removeprefix('token=')
+    get(a, 'download', A, 403)
+    get(a, 'download', signed.replace('&v=', '&v=0'), 403)
+    get(a, 'download', signed.replace('&sig=', '&sig=0'), 403)
+    get(a, 'download', signed.replace(A, B), 403)
     for token in [A, A.lower(), '00:04:13:93:d9:82', '00-04-13-93-D9-82']:
-        assert get(a, 'settings', token) == f'https://snom.dataklo.de/vpn-download.php?token={A}'
+        assert get(a, 'settings', token) == url
     with ThreadPoolExecutor(2) as pool:
         jobs = [pool.submit(get, port, 'download', mac) for port, mac in [(a, A), (b, B)]]
         for mac, job in zip((A, B), jobs):
@@ -125,8 +142,7 @@ with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
     assert cred.read_bytes() == original
     assert get(a, 'settings', A) is None
     forced = A + '&force=1'
-    assert get(a, 'settings', forced, headers={'X-snom-vpn': 'available'}) == (
-        f'https://snom.dataklo.de/vpn-download.php?token={A}')
+    assert get(a, 'settings', forced, headers={'X-snom-vpn': 'available'}) == url
     for suffix in ['', '&force=0', '&force=true', '&force[]=1']:
         assert get(a, 'settings', A + suffix) is None
     get(http, 'settings', forced, 403)
@@ -140,11 +156,13 @@ with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
     assert 'status=503 available=0 force=0 result=failed' in log
     assert all(value not in log for value in (A, B, 'secret-test', 'token=', original.splitlines()[1].decode()))
     cred.write_bytes(original.replace(b'\n', b'\r\n'))
-    assert get(a, 'settings', A) and get(b, 'settings', B) is None
+    changed = get(a, 'settings', A)
+    assert changed and changed != url and get(b, 'settings', B) is None
+    get(a, 'download', signed, 403)
     get(a, 'download', A)
     marker = base / 'state' / A
     os.utime(marker, (1, 1))
-    assert get(a, 'settings', A)
+    assert get(a, 'settings', A) is None
     marker.unlink()
     assert get(a, "settings", A)
     (client / "client.key").unlink()

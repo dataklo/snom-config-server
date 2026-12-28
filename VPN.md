@@ -107,22 +107,25 @@ URLs, Rohheader oder Zugangsdaten in diese Einträge. Zugriffsprotokolle des
 Hosters separat ohne Querystrings und Anmeldeinformationen konfigurieren.
 
 
-Die XML enthält immer vpn_on. Bis zum ersten abgeschlossenen TAR-Versand
-enthält sie auch vpn_tarball_url. Die sechs Dateien im unkomprimierten TAR
-liegen direkt auf oberster Ebene, die Zugangsdaten heißen pass.txt.
-Der Server erstellt das TAR ausschließlich im RAM. In `state/MAC` speichert
-er einen privaten SHA-256-Fingerabdruck der Paketdaten. Bei Änderungen
-erscheint die URL beim nächsten Abruf wieder (normalerweise nach 600 Sekunden).
-Der direkte Download bleibt jederzeit wiederholbar.
+Die XML setzt `vpn_on` auf `perm="R"` und testweise `vpn_tarball_url` auf
+`perm="RW"`. Der Parameter `v` ist der SHA-256-Wert des unkomprimierten TAR
+mit den sechs Dateien einschließlich pass.txt. Die HMAC-SHA-256-Signatur
+`sig` bindet Pfad, MAC und Version. PHP erzeugt den Signaturschlüssel
+automatisch in `config/vpn/state/.signing-key`. Diese Datei privat halten
+und bei mehreren PHP-Instanzen denselben Zustand verwenden. Alte, unsignierte
+oder nach einem Paketwechsel veraltete URLs ergeben HTTP 403. Dann erneut
+die XML abrufen. Vollständige URLs aus allen Zugriffsprotokollen ausschließen.
 
-Bei erkannten Abbrüchen und Serverfehlern wird keine neue Version bestätigt.
-HTTP kann die Installation am Telefon nicht bestätigen. Daher wird das Paket
-spätestens nach 24 Stunden beim nächsten XML-Abruf erneut angeboten, auch
-wenn es unverändert ist. Nach Werksreset, unbemerktem Übertragungsfehler
-oder für sofortige Neuprovisionierung gezielt die Datei `state/MAC` auf dem
-Hoster löschen und die Provisionierung am Telefon auslösen. Ein manueller
-TAR-Test zählt ebenfalls als Versand. Keine TAR-Dateien in Diagnoseprotokolle
-oder Tickets übernehmen.
+Die Signatur schützt die URL vor Veränderungen. Wer die XML für eine MAC
+abrufen darf, kann auch eine gültige URL erhalten. Beide Endpunkte weiterhin
+außerhalb von PHP absichern.
+
+Nach dem Versand unterdrückt der Marker `state/MAC` weitere Angebote derselben
+Version ohne Tagesablauf. Bestehende Marker bleiben gültig. Neue Paketdaten
+erzeugen beim nächsten Abruf eine neue URL. Erkannte Übertragungsfehler setzen
+keinen neuen Marker. Ein manueller TAR-Test zählt als Versand. Nach Werksreset
+oder unbemerktem Übertragungsfehler einmalig `force=1` verwenden. Direkte
+gültige Downloads bleiben für Wiederholungsversuche möglich.
 
 Vor dem Rollout mit einem Testgerät die UDM-Verbindung, Zugriff aus dem
 Managementnetz und den lokalen SIP/RTP-Weg bei aktivem Tunnel prüfen.

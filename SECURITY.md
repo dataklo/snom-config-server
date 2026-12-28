@@ -13,7 +13,7 @@
 - Den alten Deploy Key und alte Token nach erfolgreichem Wechsel widerrufen, sofern keine
   anderen Dienste sie verwenden. Alte Zugangsdaten werden beim Umstieg nicht automatisch gelöscht.
 
-Die VPN-Endpunkte prüfen nur HTTPS und MAC. Vor dem Einsatz mit echten Schlüsseln den Zugriff außerhalb von PHP absichern
+Die TAR-Signatur ist kein Identitätsnachweis. Die XML liefert signierte Links anhand der MAC. Vor dem Einsatz mit echten Schlüsseln den Zugriff außerhalb von PHP absichern
 (siehe [VPN.md](VPN.md)). Keine VPN-Geheimnisse in Git, im Webroot oder in Logs.
 Der PHP-Prozess darf nur in `config/vpn/state` schreiben. Bei Verlust eines Geräts
 dessen VPN-Zugang sperren und betroffene gemeinsame Schlüssel rotieren.

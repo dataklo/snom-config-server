@@ -64,6 +64,31 @@ function vpnTar(array $files): string
     return $tar . str_repeat("\0", 1024);
 }
 
+// Shared by all devices, kept outside the web root and the Git sync.
+function vpnSigningKey(string $state): string
+{
+    $path = "$state/.signing-key";
+    if (is_link($path)) {
+        vpnError(503);
+    }
+    $file = fopen($path, 'c+b');
+    if (!$file || !flock($file, LOCK_EX)) {
+        vpnError(503);
+    }
+    $key = fread($file, 33);
+    if ($key === '') {
+        $key = random_bytes(32);
+        if (fwrite($file, $key) !== 32 || !fflush($file)) {
+            vpnError(503);
+        }
+    }
+    fclose($file);
+    if ($key === false || strlen($key) !== 32) {
+        vpnError(503);
+    }
+    return $key;
+}
+
 function vpnServe(bool $download): void
 {
     $force = !$download && ($_GET['force'] ?? null) === '1';
@@ -103,31 +128,42 @@ function vpnServe(bool $download): void
         vpnError(503);
     }
     $files = vpnFiles($base, $mac);
-    $version = hash('sha256', serialize($files));
+    $tar = vpnTar($files);
+    $version = hash('sha256', $tar);
     $state = "$base/state";
     $marker = "$state/$mac";
     if (realpath($state) !== $state || is_link($marker)) {
         vpnError(503);
     }
     umask(0077);
+    $query = "token=$mac&v=$version";
+    $signature = hash_hmac('sha256', "/vpn-download.php?$query", vpnSigningKey($state));
+    if ($download) {
+        $v = $_GET['v'] ?? null;
+        $sig = $_GET['sig'] ?? null;
+        if ($v !== $version || !is_string($sig) || !hash_equals($signature, $sig)) {
+            vpnError(403);
+        }
+    }
     $lock = fopen($marker, 'c+');
     if (!$lock || !flock($lock, LOCK_EX)) {
         vpnError(503);
     }
     if (!$download) {
         $last = stream_get_contents($lock, 100);
-        $current = $last === $version && filemtime($marker) > time() - 86400;
+        // Accept pre-upgrade fingerprints to avoid a fleet-wide re-download.
+        $current = $last === $version || $last === hash('sha256', serialize($files));
         fclose($lock);
         header('Content-Type: application/xml; charset=UTF-8');
         $xml = new DOMDocument('1.0', 'UTF-8');
         $root = $xml->appendChild($xml->createElement('phone-settings'));
         $settings = ['vpn_on' => 'on'];
         if ($force || !$current) {
-            $settings['vpn_tarball_url'] = "https://snom.dataklo.de/vpn-download.php?token=$mac";
+            $settings['vpn_tarball_url'] = "https://snom.dataklo.de/vpn-download.php?$query&sig=$signature";
         }
         foreach ($settings as $key => $value) {
             $node = $root->appendChild($xml->createElement($key));
-            $node->setAttribute('perm', 'R');
+            $node->setAttribute('perm', $key === 'vpn_tarball_url' ? 'RW' : 'R');
             $node->appendChild($xml->createTextNode($value));
         }
         echo $xml->saveXML();
@@ -135,7 +171,6 @@ function vpnServe(bool $download): void
         return;
     }
 
-    $tar = vpnTar($files);
     header('Content-Type: application/x-tar');
     header('Content-Disposition: attachment; filename="vpnclient-' . $mac . '.tar"');
     header('Content-Length: ' . strlen($tar));
