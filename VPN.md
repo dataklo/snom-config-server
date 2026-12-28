@@ -84,6 +84,29 @@ liefert der XML-Abruf 404, bei unvollständigem Paket 503. Private Pfade müssen
 
 ## Aktualisierung und Diagnose
 
+Einmalig die Download-URL erneut anfordern:
+
+```text
+https://snom.dataklo.de/vpn-settings.php?token=00041393D982&force=1
+```
+
+In XML als `&amp;force=1` schreiben. Nur der exakte Wert 1 übergeht die
+Versionsentscheidung für diesen Abruf. Der gespeicherte Stand bleibt dabei
+unverändert. Den Parameter bei regelmäßiger Provisionierung wieder entfernen.
+
+Im PHP-Fehlerprotokoll des Hosters nach `snom-vpn` filtern. `device` sind
+die ersten 16 Hexzeichen des SHA-256 der normalisierten MAC. `available=1`
+bedeutet, dass diese Anfrage den Header `X-snom-vpn: available` enthielt.
+Das ist keine Empfangsbestätigung. `url_offered` steht für eine XML-Antwort
+mit URL, `current` für eine ohne. Erst eine separate Anfrage an `download`
+mit `tar_sent` bedeutet, dass PHP das Archiv ohne erkannten Abbruch ausgegeben
+hat. `failed` und `aborted` kennzeichnen Fehler und erkannte Verbindungsabbrüche.
+Puffer und Proxys können spätere Abbrüche verbergen. Empfang und Installation
+am Telefon anhand des Geräteprotokolls prüfen. Die Anwendung schreibt keine
+URLs, Rohheader oder Zugangsdaten in diese Einträge. Zugriffsprotokolle des
+Hosters separat ohne Querystrings und Anmeldeinformationen konfigurieren.
+
+
 Die XML enthält immer vpn_on. Bis zum ersten abgeschlossenen TAR-Versand
 enthält sie auch vpn_tarball_url. Die sechs Dateien im unkomprimierten TAR
 liegen direkt auf oberster Ebene, die Zugangsdaten heißen pass.txt.

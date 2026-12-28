@@ -27,7 +27,7 @@ def server(stack, site, user, secure=True):
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
     proc = stack.enter_context(subprocess.Popen(
-        ['php', '-S', f'127.0.0.1:{port}', '-t', site / 'www', router],
+        ['php', '-d', f'error_log={site}/php.log', '-S', f'127.0.0.1:{port}', '-t', site / 'www', router],
         env=dict(os.environ, TMPDIR=str(site / 'tmp')), stderr=subprocess.DEVNULL))
     stack.callback(proc.terminate)
     for _ in range(100):
@@ -39,9 +39,9 @@ def server(stack, site, user, secure=True):
     raise RuntimeError('PHP did not start')
 
 
-def get(port, endpoint, token, status=200, method='GET'):
+def get(port, endpoint, token, status=200, method='GET', headers=None):
     conn = HTTPConnection('127.0.0.1', port, timeout=5)
-    conn.request(method, f'/vpn-{endpoint}.php?token={token}')
+    conn.request(method, f'/vpn-{endpoint}.php?token={token}', headers=headers or {})
     response = conn.getresponse()
     data = response.read()
     conn.close()
@@ -124,6 +124,21 @@ with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
                 assert value == path.read_bytes()
     assert cred.read_bytes() == original
     assert get(a, 'settings', A) is None
+    forced = A + '&force=1'
+    assert get(a, 'settings', forced, headers={'X-snom-vpn': 'available'}) == (
+        f'https://snom.dataklo.de/vpn-download.php?token={A}')
+    for suffix in ['', '&force=0', '&force=true', '&force[]=1']:
+        assert get(a, 'settings', A + suffix) is None
+    get(http, 'settings', forced, 403)
+    get(a, 'download', A, headers={'X-snom-vpn': 'AVAILABLE', 'Authorization': 'Bearer secret-test'})
+    get(a, 'settings', A, headers={'X-snom-vpn': 'secret-test'})
+    get(a, 'settings', A)
+    log = (site / 'php.log').read_text()
+    assert 'available=1 force=1 result=url_offered' in log
+    assert 'available=0 force=0 result=current' in log
+    assert 'available=1 force=0 result=tar_sent' in log
+    assert 'status=503 available=0 force=0 result=failed' in log
+    assert all(value not in log for value in (A, B, 'secret-test', 'token=', original.splitlines()[1].decode()))
     cred.write_bytes(original.replace(b'\n', b'\r\n'))
     assert get(a, 'settings', A) and get(b, 'settings', B) is None
     get(a, 'download', A)

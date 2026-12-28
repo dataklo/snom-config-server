@@ -66,6 +66,21 @@ function vpnTar(array $files): string
 
 function vpnServe(bool $download): void
 {
+    $force = !$download && ($_GET['force'] ?? null) === '1';
+    $available = strcasecmp(trim($_SERVER['HTTP_X_SNOM_VPN'] ?? ''), 'available') === 0;
+    $device = '-';
+    $result = 'failed';
+    // Also cover early exits and disconnects without logging raw request data.
+    register_shutdown_function(static function () use ($download, $force, $available, &$device, &$result) {
+        if (connection_aborted()) {
+            $result = 'aborted';
+        }
+        error_log(sprintf(
+            'snom-vpn endpoint=%s device=%s status=%d available=%d force=%d result=%s',
+            $download ? 'download' : 'settings', $device, http_response_code(), $available, $force, $result
+        ));
+    });
+
     header('Cache-Control: no-store, private');
     header('X-Content-Type-Options: nosniff');
     if (!in_array($_SERVER['HTTPS'] ?? '', ['on', '1'], true)) {
@@ -80,6 +95,7 @@ function vpnServe(bool $download): void
     if (!preg_match('/\A[0-9A-F]{12}\z/', $mac)) {
         vpnError(400);
     }
+    $device = substr(hash('sha256', $mac), 0, 16);
     snomMaintenanceGuard('vpn');
     clearstatcache(true);
     $base = dirname(__DIR__) . '/config/vpn';
@@ -106,7 +122,7 @@ function vpnServe(bool $download): void
         $xml = new DOMDocument('1.0', 'UTF-8');
         $root = $xml->appendChild($xml->createElement('phone-settings'));
         $settings = ['vpn_on' => 'on'];
-        if (!$current) {
+        if ($force || !$current) {
             $settings['vpn_tarball_url'] = "https://snom.dataklo.de/vpn-download.php?token=$mac";
         }
         foreach ($settings as $key => $value) {
@@ -115,6 +131,7 @@ function vpnServe(bool $download): void
             $node->appendChild($xml->createTextNode($value));
         }
         echo $xml->saveXML();
+        $result = isset($settings['vpn_tarball_url']) ? 'url_offered' : 'current';
         return;
     }
 
@@ -128,7 +145,12 @@ function vpnServe(bool $download): void
     }
     flush();
     // Best effort only. HTTP delivery cannot confirm installation on the phone.
-    if (connection_status() === CONNECTION_NORMAL && ftruncate($lock, 0)) {
+    if (connection_status() !== CONNECTION_NORMAL) {
+        fclose($lock);
+        return;
+    }
+    $result = 'tar_sent';
+    if (ftruncate($lock, 0)) {
         rewind($lock);
         fwrite($lock, $version);
     }
