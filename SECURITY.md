@@ -13,7 +13,7 @@
 - Den alten Deploy Key und alte Token nach erfolgreichem Wechsel widerrufen, sofern keine
   anderen Dienste sie verwenden. Alte Zugangsdaten werden beim Umstieg nicht automatisch gelöscht.
 
-VPN-Downloads benötigen eine gerätebezogene IP-Freigabe für einen vertrauenswürdigen Anschluss
+Die VPN-Endpunkte prüfen nur HTTPS und MAC. Vor dem Einsatz mit echten Schlüsseln den Zugriff außerhalb von PHP absichern
 (siehe [VPN.md](VPN.md)). Keine VPN-Geheimnisse in Git, im Webroot oder in Logs.
 Der PHP-Prozess darf nur in `config/vpn/state` schreiben. Bei Verlust eines Geräts
-dessen IP-Freigabe entfernen und den VPN-Zugang sperren und betroffene gemeinsame Schlüssel rotieren.
+dessen VPN-Zugang sperren und betroffene gemeinsame Schlüssel rotieren.

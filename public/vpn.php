@@ -86,15 +86,6 @@ function vpnServe(bool $download): void
     if (realpath($base) !== $base) {
         vpnError(503);
     }
-    if ($download) {
-        // Only trust the peer address supplied by the web server.
-        $allowed = trim(vpnRead($base, "pass/$mac.ip", 403));
-        $peer = $_SERVER['REMOTE_ADDR'] ?? '';
-        if (!filter_var($allowed, FILTER_VALIDATE_IP) || !filter_var($peer, FILTER_VALIDATE_IP)
-            || inet_pton($allowed) !== inet_pton($peer)) {
-            vpnError(403);
-        }
-    }
     $files = vpnFiles($base, $mac);
     $version = hash('sha256', serialize($files));
     $state = "$base/state";

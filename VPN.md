@@ -20,18 +20,12 @@ Das Update erstellt `pass`, `state` und `clients` und lässt den alten Ordner un
 1. Nur `www/` als Domainziel zulassen. Auch über andere Domains, Aliase und
    Symlinks darf weder `conf/` noch `config/` erreichbar sein. HTTP am Hoster
    sperren. PHP 8 mit DOM benötigt Lesezugriff außerhalb des Webroots.
-2. Beide VPN-Endpunkte verwenden HTTPS ohne HTTP-Passwort. Für diese beiden
-   PHP-Dateien darf auch der Hoster keine Basic Auth erzwingen. Den Schutz
-   der übrigen Dateien beibehalten. Die XML ist öffentlich und verrät bei
-   bekannter MAC den Provisionierungsstatus. Der Download benötigt pro Gerät
-   eine Datei `config/vpn/pass/00041393D982.ip` mit genau einer festen
-   öffentlichen IPv4- oder IPv6-Adresse des Telefonanschlusses. Diese Datei
-   separat per FTPS hinterlegen. Der Git-Sync verwaltet sie nicht.
-   PHP benötigt HTTPS=on und die echte Clientadresse in REMOTE_ADDR.
-   Nur für vertrauenswürdige, dedizierte Anschlüsse verwenden. Alle Nutzer
-   derselben Ausgangs-IP können mit bekannter MAC das Paket abrufen.
-   Keine geteilten Provider-Adressen oder Proxy-Adressen freigeben.
-   Bei Adresswechsel die alte Freigabe umgehend entfernen.
+2. **Achtung:** Beide VPN-Endpunkte erfordern HTTPS, prüfen aber weder
+   Benutzer noch Quelladresse. Jeder mit Zugriff und passender MAC kann
+   private Schlüssel und VPN-Zugangsdaten herunterladen. Die MAC ist erratbar.
+   Echte Pakete nur in einer abgeschotteten Provisionierungsumgebung oder
+   hinter einer Geräteauthentifizierung des Hosters ausliefern, etwa mTLS.
+   PHP benötigt HTTPS=on. Den Schutz der übrigen Dateien beibehalten.
 3. Im aktualisierten Checkout auf dem LXC mit gespeicherter
    `/etc/snom-config/hosting.json` ausführen:
 
@@ -76,8 +70,7 @@ Schlüsselwechseln die Auslieferung während des Wechsels sperren.
 
 Auf der UDM einen eigenen OpenVPN-Benutzer anlegen. Unter `pass/MAC.txt`
 genau zwei nichtleere Zeilen ohne Kommentare oder BOM speichern, zuerst den
-VPN-Benutzernamen, dann das VPN-Passwort. MAC großschreiben. IP-Freigabe
-wie oben einrichten. In sipgate zu den vorhandenen `<setting-files>` hinzufügen:
+VPN-Benutzernamen, dann das VPN-Passwort. MAC großschreiben. In sipgate zu den vorhandenen `<setting-files>` hinzufügen:
 
 ```xml
 <file url="https://snom.dataklo.de/vpn-settings.php?token={mac}"/>
@@ -85,7 +78,7 @@ wie oben einrichten. In sipgate zu den vorhandenen `<setting-files>` hinzufügen
 
 Prüfen, ob sipgate bzw. die Firmware den Platzhalter in dieser Datei ersetzt.
 Andernfalls pro Telefon die konkrete MAC einsetzen. Ein unersetzter Platzhalter ergibt HTTP 400.
-Ohne passende IP-Freigabe liefert der TAR-Abruf 403. Bei fehlender Passwortdatei
+Bei fehlender Passwortdatei
 liefert der XML-Abruf 404, bei unvollständigem Paket 503. Private Pfade müssen
 über HTTP auch weiterhin gesperrt sein.
 
@@ -97,7 +90,7 @@ liegen direkt auf oberster Ebene, die Zugangsdaten heißen pass.txt.
 Der Server erstellt das TAR ausschließlich im RAM. In `state/MAC` speichert
 er einen privaten SHA-256-Fingerabdruck der Paketdaten. Bei Änderungen
 erscheint die URL beim nächsten Abruf wieder (normalerweise nach 600 Sekunden).
-Der direkte freigegebene Download bleibt jederzeit wiederholbar.
+Der direkte Download bleibt jederzeit wiederholbar.
 
 Bei erkannten Abbrüchen und Serverfehlern wird keine neue Version bestätigt.
 HTTP kann die Installation am Telefon nicht bestätigen. Daher wird das Paket
@@ -110,7 +103,7 @@ oder Tickets übernehmen.
 
 Vor dem Rollout mit einem Testgerät die UDM-Verbindung, Zugriff aus dem
 Managementnetz und den lokalen SIP/RTP-Weg bei aktivem Tunnel prüfen.
-Die automatisierten Tests simulieren HTTPS und Webserver-Authentifizierung.
+Die automatisierten Tests simulieren HTTPS.
 
 ## Optionaler Import vorhandener VPN-Dateien aus dem privaten Konfigurationsrepository
 

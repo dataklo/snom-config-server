@@ -1,4 +1,4 @@
-"""Simulate trusted TLS/auth server variables on isolated loopback PHP servers."""
+"""Simulate trusted TLS and client address server variables on isolated loopback PHP servers."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from http.client import HTTPConnection
@@ -90,11 +90,8 @@ with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
     assert conn.getresponse().status == 404
     conn.close()
     assert get(anonymous, 'settings', A)
-    get(a, 'download', A, 403)
-    for mac, ip in [(A, '192.0.2.1'), (B, '192.0.2.2')]:
-        (base / 'pass' / f'{mac}.ip').write_text(ip)
-    get(anonymous, 'download', A, 403)
-    get(a, 'download', B, 403)
+    assert get(anonymous, 'download', A)['pass.txt'] == (base / 'pass' / f'{A}.txt').read_bytes()
+    (base / 'state' / A).unlink()
     for endpoint in ['settings', 'download']:
         get(http, endpoint, A, 403)
         for bad in ['', '../' + A, '%2e%2e%2f', 'G' * 12, A[:-1], A + '0', A + '%00']:
@@ -143,4 +140,4 @@ with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
     (base / 'vpn.cnf').write_bytes(b'changed')
     assert get(b, 'settings', B)
     assert not list((site / 'tmp').iterdir()) and not list(site.rglob('*.tar'))
-    print('VPN XML, auth, TAR, isolation and updates OK')
+    print('VPN XML, HTTPS, TAR, isolation and updates OK')
