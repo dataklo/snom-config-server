@@ -43,8 +43,7 @@ Das Update erstellt `pass`, `state` und `clients` und lässt den alten Ordner un
    die Verzeichnisse an. Fehlt `config/vpn/vpn.cnf`, wird die Vorlage einmalig
    hochgeladen. Während des Updates keine parallelen Änderungen vornehmen. Vorhandene XML-, SIP- und VPN-Daten bleiben erhalten.
    Bei Neuinstallationen übernimmt der normale Installer diesen Schritt.
-   Der Python-GitHub-Sync bleibt für `Config/` zuständig. `sync.py force`
-   lädt keine VPN-Schlüssel hoch.
+   Standardmäßig bleibt der GitHub-Sync für VPN deaktiviert.
 4. Über den geschützten FTPS-Zugang im gleichen Ziel wie `www` die folgenden
    privaten Dateien separat hinterlegen. Die installierte Vorlage mit dem UniFi-Export abgleichen. Keine Schlüssel oder Passwortdateien ins Git-Repository legen.
 
@@ -114,3 +113,36 @@ oder Tickets übernehmen.
 Vor dem Rollout mit einem Testgerät die UDM-Verbindung, Zugriff aus dem
 Managementnetz und den lokalen SIP/RTP-Weg bei aktivem Tunnel prüfen.
 Die automatisierten Tests simulieren HTTPS und Webserver-Authentifizierung.
+
+## Optionaler Import vorhandener VPN-Dateien aus dem privaten Konfigurationsrepository
+
+Nur für eine bereits vorhandene, vertrauenswürdige private Quelle. Bei Klartext
+kann jeder mit Lesezugriff auch historische Schlüssel und Passwörter lesen.
+Keine neuen Geheimnisse in Git ablegen. Bereits eingecheckte Geheimnisse
+rotieren und künftig separat über geschütztes FTPS verwalten.
+
+Im aktualisierten Checkout als root zuerst ohne Upload prüfen:
+
+```bash
+python3 ops/sync.py check-vpn
+```
+
+Der Import erkennt unter `config/vpn/` oder `Config/vpn/` die fünf zentralen
+Dateien aus der Liste oben sowie `pass/00041393D982.txt` und optionale
+`clients/00041393D982/client.crt` und `client.key`. Die MAC muss aus zwölf
+Hexzeichen bestehen. Der Zielname verwendet Großbuchstaben. Nur im TAR heißt
+die Datei `pass.txt`. Die Prüfung meldet Dateizahlen, keine Inhalte.
+Fehlende Dateien werden gemeldet und können separat beim Hoster liegen.
+
+Zur Aktivierung für force und Timer im selben Checkout:
+
+```bash
+install -m 0644 ops/{hosting,snapshot,sync}.py /opt/snom-config-server/ops/
+touch /etc/snom-config/sync-vpn
+python3 /opt/snom-config-server/ops/sync.py force
+```
+
+Git ersetzt dann gleichnamige Dateien, auch vpn.cnf. Vorher sichern.
+Keine Löschsynchronisierung. Entfernte Geräte beim Hoster und an der UDM
+separat sperren. Der Ordner state bleibt lokal beim Hoster. Zum Abschalten
+die Datei /etc/snom-config/sync-vpn entfernen, auch vor einem Quellenwechsel.

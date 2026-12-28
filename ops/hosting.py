@@ -29,7 +29,24 @@ def configuration(source):
     mac = next((source / n for n in ('mac.json', 'macs.json') if (source / n).is_file()), None)
     if mac is None or not isinstance(json.loads(mac.read_text()), dict):
         raise ValueError('MAC-Zuordnung fehlt oder ist ungültig.')
-    return files + [('', mac)]
+    files.append(('', mac))
+    vpn = source / 'vpn'
+    if vpn.is_dir():
+        from snapshot import VPN_PATH
+
+        for path in sorted(vpn.rglob('*')):
+            relative = path.relative_to(source)
+            if not VPN_PATH.fullmatch(relative.as_posix()):
+                continue
+            if path.resolve() != source.resolve() / relative or not path.is_file():
+                raise ValueError('Unsicherer VPN-Pfad.')
+            if not 0 < path.stat().st_size <= 262144:
+                raise ValueError('Ungültige VPN-Dateigröße.')
+            if path.parent.name == 'pass' and not re.fullmatch(
+                    rb'[^\r\n\x00]+\r?\n[^\r\n\x00]+(?:\r?\n)?', path.read_bytes()):
+                raise ValueError('VPN-Zugangsdaten müssen genau zwei Zeilen enthalten.')
+            files.append((relative.parent.as_posix(), path))
+    return files
 
 
 def request(settings, directory, step, *args, name=''):

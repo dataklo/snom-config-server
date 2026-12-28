@@ -39,10 +39,19 @@ def read_token():
     return value
 
 
-def prepare(source, sha, folder):
+def prepare(source, sha, folder, *, vpn=False):
     data = snapshot.download(source['repo'], sha, source['token'])
-    snapshot.stage(data, folder)
+    snapshot.stage(data, folder, vpn=vpn)
     files = hosting.configuration(folder)
+    if vpn:
+        count = sum(group.startswith('vpn') for group, _ in files)
+        passwords = sum(group == 'vpn/pass' for group, _ in files)
+        print(f'Git-Quelle: {count} VPN-Dateien, davon {passwords} MAC-Passwortdateien.')
+        for name in ('vpn.cnf', 'ca.crt', 'ta.key', 'client.crt', 'client.key'):
+            if not (folder / 'vpn' / name).is_file():
+                print(f'Fehlt in Git unter config/vpn/: {name}')
+        if not (folder / 'vpn/pass').is_dir():
+            print('Keine VPN-Passwortdateien in Git erkannt.')
     path = folder / 'global-settings/default.xml'
     tree = ET.parse(path)
     for node in tree.iter():
@@ -88,14 +97,15 @@ def sync(mode):
     source = json.loads(CONFIG.read_text())
     sha = head(source)
     marker = STATE / 'published.json'
-    current = [sha, source['generation'], hosting.SETTINGS.stat().st_mtime_ns]
+    vpn = mode == 'check-vpn' or CONFIG.with_name('sync-vpn').is_file()
+    current = [sha, source['generation'], hosting.SETTINGS.stat().st_mtime_ns, vpn]
     if mode == 'run' and marker.exists() and json.loads(marker.read_text()) == current:
         print(f'{sha[:12]} bereits veröffentlicht.')
         return
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
-        prepare(source, sha, folder)
-        if mode == 'check':
+        prepare(source, sha, folder, vpn=vpn)
+        if mode in ('check', 'check-vpn'):
             return
         # A partial upload must force a retry even if the branch is reverted.
         marker.unlink(missing_ok=True)
@@ -110,10 +120,10 @@ def main(mode):
         fcntl.flock(lock, fcntl.LOCK_EX)
         if mode == 'setup':
             configure()
-        elif mode in ('run', 'check', 'force'):
+        elif mode in ('run', 'check', 'check-vpn', 'force'):
             sync(mode)
         else:
-            raise SystemExit('Aufruf: sync.py setup|check|run|force')
+            raise SystemExit('Aufruf: sync.py setup|check|check-vpn|run|force')
 
 
 if __name__ == '__main__':

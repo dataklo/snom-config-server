@@ -59,7 +59,13 @@ def download(repo, sha, token):
     return fetch(f'/repos/{repo}/zipball/{sha}', token, 'Archiv', LIMIT)
 
 
-def stage(data, target, prefix=''):
+VPN_PATH = re.compile(
+    r'vpn/(?:vpn\.cnf|ca\.crt|ta\.key|client\.(?:crt|key)|'
+    r'pass/[0-9A-Fa-f]{12}\.txt|clients/[0-9A-Fa-f]{12}/client\.(?:crt|key))'
+)
+
+
+def stage(data, target, prefix='', *, vpn=False):
     """Copy only regular configuration files, never extract arbitrary paths."""
     total = 0
     roots = set()
@@ -78,7 +84,15 @@ def stage(data, target, prefix=''):
                 continue
             if stat.S_IFMT(item.external_attr >> 16) not in (0, stat.S_IFREG):
                 raise ValueError('Verknüpfungen in config sind unzulässig.')
-            if name not in ('mac.json', 'macs.json') and not re.fullmatch(
+            if vpn and VPN_PATH.fullmatch(name):
+                if not 0 < item.file_size <= 262144:
+                    raise ValueError('VPN-Datei leer oder größer als 256 KiB.')
+                vpn_parts = name.split('/')
+                if vpn_parts[1] == 'pass':
+                    name = 'vpn/pass/' + vpn_parts[2][:12].upper() + '.txt'
+                elif vpn_parts[1] == 'clients':
+                    name = 'vpn/clients/' + vpn_parts[2].upper() + '/' + vpn_parts[3]
+            elif name not in ('mac.json', 'macs.json') and not re.fullmatch(
                     r'(fkey|global-settings|sip-settings)/[A-Za-z0-9_-][A-Za-z0-9._-]*\.xml', name):
                 if name.endswith('.xml'):
                     raise ValueError('Ungültiger XML-Pfad in config.')
