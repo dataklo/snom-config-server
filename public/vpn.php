@@ -116,6 +116,10 @@ function vpnServe(bool $download): void
         vpnError(405);
     }
     $token = $_GET['token'] ?? null;
+    $proof = null;
+    if ($download && is_string($token) && str_contains($token, '.')) {
+        [$token, $proof] = explode('.', $token, 2);
+    }
     $mac = is_string($token) ? strtoupper(str_replace([':', '-'], '', $token)) : '';
     if (!preg_match('/\A[0-9A-F]{12}\z/', $mac)) {
         vpnError(400);
@@ -131,43 +135,34 @@ function vpnServe(bool $download): void
     $tar = vpnTar($files);
     $version = hash('sha256', $tar);
     $state = "$base/state";
-    $marker = "$state/$mac";
-    if (realpath($state) !== $state || is_link($marker)) {
+    if (realpath($state) !== $state) {
         vpnError(503);
     }
     umask(0077);
     $query = "token=$mac&v=$version";
     $signature = hash_hmac('sha256', "/vpn-download.php?$query", vpnSigningKey($state));
     if ($download) {
-        $v = $_GET['v'] ?? null;
-        $sig = $_GET['sig'] ?? null;
-        if ($v !== $version || !is_string($sig) || !hash_equals($signature, $sig)) {
+        // Accept previously issued signed links during the transition.
+        if ($proof === null && ($_GET['v'] ?? null) === $version) {
+            $proof = $_GET['sig'] ?? null;
+        }
+        if (!is_string($proof) || !hash_equals($signature, $proof)) {
             vpnError(403);
         }
-    }
-    $lock = fopen($marker, 'c+');
-    if (!$lock || !flock($lock, LOCK_EX)) {
-        vpnError(503);
-    }
-    if (!$download) {
-        $last = stream_get_contents($lock, 100);
-        // Accept pre-upgrade fingerprints to avoid a fleet-wide re-download.
-        $current = $last === $version || $last === hash('sha256', serialize($files));
-        fclose($lock);
+    } else {
         header('Content-Type: application/xml; charset=UTF-8');
         $xml = new DOMDocument('1.0', 'UTF-8');
         $root = $xml->appendChild($xml->createElement('phone-settings'));
         $settings = ['vpn_on' => 'on'];
-        if ($force || !$current) {
-            $settings['vpn_tarball_url'] = "https://snom.dataklo.de/vpn-download.php?$query&sig=$signature";
-        }
+        // A previous HTTP transfer does not prove the phone retained its files.
+        $settings['vpn_tarball_url'] = "https://snom.dataklo.de/vpn-download.php?token=$mac.$signature";
         foreach ($settings as $key => $value) {
             $node = $root->appendChild($xml->createElement($key));
             $node->setAttribute('perm', $key === 'vpn_tarball_url' ? 'RW' : 'R');
             $node->appendChild($xml->createTextNode($value));
         }
         echo $xml->saveXML();
-        $result = isset($settings['vpn_tarball_url']) ? 'url_offered' : 'current';
+        $result = 'url_offered';
         return;
     }
 
@@ -180,14 +175,7 @@ function vpnServe(bool $download): void
     }
     flush();
     // Best effort only. HTTP delivery cannot confirm installation on the phone.
-    if (connection_status() !== CONNECTION_NORMAL) {
-        fclose($lock);
-        return;
+    if (connection_status() === CONNECTION_NORMAL) {
+        $result = 'tar_sent';
     }
-    $result = 'tar_sent';
-    if (ftruncate($lock, 0)) {
-        rewind($lock);
-        fwrite($lock, $version);
-    }
-    fclose($lock);
 }

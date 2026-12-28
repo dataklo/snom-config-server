@@ -1,5 +1,4 @@
-from hashlib import sha256
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import urlsplit
 """Simulate trusted TLS and client address server variables on isolated loopback PHP servers."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
@@ -42,8 +41,8 @@ def server(stack, site, user, secure=True):
 
 
 def get(port, endpoint, token, status=200, method='GET', headers=None):
-    if endpoint == 'download' and status == 200 and '&' not in token:
-        token = get(port, 'settings', token + '&force=1').split('token=', 1)[1]
+    if endpoint == 'download' and status == 200 and len(token) == 12:
+        token = get(port, 'settings', token).split('token=', 1)[1]
     conn = HTTPConnection('127.0.0.1', port, timeout=5)
     conn.request(method, f'/vpn-{endpoint}.php?token={token}', headers=headers or {})
     response = conn.getresponse()
@@ -60,14 +59,11 @@ def get(port, endpoint, token, status=200, method='GET', headers=None):
         root = ET.fromstring(data)
         assert root.tag == 'phone-settings' and root.findtext('vpn_on') == 'on'
         assert root.find('vpn_on').get('perm') == 'R'
-        if root.find('vpn_tarball_url') is not None:
-            assert root.find('vpn_tarball_url').get('perm') == 'RW'
-            assert b'&amp;v=' in data and b'&amp;sig=' in data
+        assert root.find('vpn_tarball_url').get('perm') == 'RW'
+        assert '&' not in root.findtext('vpn_tarball_url')
         return root.findtext('vpn_tarball_url')
     assert response.headers['Content-Type'] == 'application/x-tar'
-    params = parse_qs('token=' + token)
-    assert params['v'] == [sha256(data).hexdigest()]
-    token = params['token'][0]
+    token = token.split('.')[0]
     assert response.headers['Content-Disposition'] == f'attachment; filename="vpnclient-{token}.tar"'
     assert int(response.headers['Content-Length']) == len(data)
     with tarfile.open(fileobj=BytesIO(data), mode='r:') as archive:
@@ -101,7 +97,7 @@ with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
     conn.close()
     assert get(anonymous, 'settings', A)
     assert get(anonymous, 'download', A)['pass.txt'] == (base / 'pass' / f'{A}.txt').read_bytes()
-    (base / 'state' / A).unlink()
+    (base / 'state' / A).write_text('legacy')
     for endpoint in ['settings', 'download']:
         get(http, endpoint, A, 403)
         for bad in ['', '../' + A, '%2e%2e%2f', 'G' * 12, A[:-1], A + '0', A + '%00']:
@@ -121,11 +117,11 @@ with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
     get(a, 'download', A, 503)
     (base / 'ca.crt').write_bytes(os.urandom(512))
     url = get(a, 'settings', A)
-    assert url.startswith(f'https://snom.dataklo.de/vpn-download.php?token={A}&v=')
+    assert url.startswith(f'https://snom.dataklo.de/vpn-download.php?token={A}.')
     signed = urlsplit(url).query.removeprefix('token=')
     get(a, 'download', A, 403)
-    get(a, 'download', signed.replace('&v=', '&v=0'), 403)
-    get(a, 'download', signed.replace('&sig=', '&sig=0'), 403)
+    get(a, 'download', signed.split('.')[0] + '.invalid', 403)
+    get(a, 'download', signed[:-1], 403)
     get(a, 'download', signed.replace(A, B), 403)
     for token in [A, A.lower(), '00:04:13:93:d9:82', '00-04-13-93-D9-82']:
         assert get(a, 'settings', token) == url
@@ -140,29 +136,28 @@ with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
                     path = client / name
                 assert value == path.read_bytes()
     assert cred.read_bytes() == original
-    assert get(a, 'settings', A) is None
+    assert get(a, 'settings', A) == url
     forced = A + '&force=1'
     assert get(a, 'settings', forced, headers={'X-snom-vpn': 'available'}) == url
     for suffix in ['', '&force=0', '&force=true', '&force[]=1']:
-        assert get(a, 'settings', A + suffix) is None
+        assert get(a, 'settings', A + suffix) == url
     get(http, 'settings', forced, 403)
     get(a, 'download', A, headers={'X-snom-vpn': 'AVAILABLE', 'Authorization': 'Bearer secret-test'})
     get(a, 'settings', A, headers={'X-snom-vpn': 'secret-test'})
     get(a, 'settings', A)
     log = (site / 'php.log').read_text()
     assert 'available=1 force=1 result=url_offered' in log
-    assert 'available=0 force=0 result=current' in log
+    assert 'available=0 force=0 result=url_offered' in log
     assert 'available=1 force=0 result=tar_sent' in log
     assert 'status=503 available=0 force=0 result=failed' in log
     assert all(value not in log for value in (A, B, 'secret-test', 'token=', original.splitlines()[1].decode()))
     cred.write_bytes(original.replace(b'\n', b'\r\n'))
     changed = get(a, 'settings', A)
-    assert changed and changed != url and get(b, 'settings', B) is None
+    assert changed and changed != url and get(b, 'settings', B)
     get(a, 'download', signed, 403)
     get(a, 'download', A)
     marker = base / 'state' / A
-    os.utime(marker, (1, 1))
-    assert get(a, 'settings', A) is None
+    assert get(a, 'settings', A) == changed
     marker.unlink()
     assert get(a, "settings", A)
     (client / "client.key").unlink()

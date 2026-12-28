@@ -84,21 +84,17 @@ liefert der XML-Abruf 404, bei unvollständigem Paket 503. Private Pfade müssen
 
 ## Aktualisierung und Diagnose
 
-Einmalig die Download-URL erneut anfordern:
-
-```text
-https://snom.dataklo.de/vpn-settings.php?token=00041393D982&force=1
-```
-
-In XML als `&amp;force=1` schreiben. Nur der exakte Wert 1 übergeht die
-Versionsentscheidung für diesen Abruf. Der gespeicherte Stand bleibt dabei
-unverändert. Den Parameter bei regelmäßiger Provisionierung wieder entfernen.
+Bei sipgate genügt `vpn-settings.php?token={mac}`. Jede gültige Anfrage
+liefert die Download-URL, auch nach einem Neustart. Ein vorhandenes
+`force=1` wird nur noch protokolliert. Alte MAC-Marker werden ignoriert.
+Ob das Telefon bei identischer URL erneut herunterlädt, hängt von der
+Firmware ab. Die Download-Anfragen über mehrere Intervalle prüfen.
 
 Im PHP-Fehlerprotokoll des Hosters nach `snom-vpn` filtern. `device` sind
 die ersten 16 Hexzeichen des SHA-256 der normalisierten MAC. `available=1`
 bedeutet, dass diese Anfrage den Header `X-snom-vpn: available` enthielt.
 Das ist keine Empfangsbestätigung. `url_offered` steht für eine XML-Antwort
-mit URL, `current` für eine ohne. Erst eine separate Anfrage an `download`
+mit URL. Erst eine separate Anfrage an `download`
 mit `tar_sent` bedeutet, dass PHP das Archiv ohne erkannten Abbruch ausgegeben
 hat. `failed` und `aborted` kennzeichnen Fehler und erkannte Verbindungsabbrüche.
 Puffer und Proxys können spätere Abbrüche verbergen. Empfang und Installation
@@ -108,24 +104,19 @@ Hosters separat ohne Querystrings und Anmeldeinformationen konfigurieren.
 
 
 Die XML setzt `vpn_on` auf `perm="R"` und testweise `vpn_tarball_url` auf
-`perm="RW"`. Der Parameter `v` ist der SHA-256-Wert des unkomprimierten TAR
-mit den sechs Dateien einschließlich pass.txt. Die HMAC-SHA-256-Signatur
-`sig` bindet Pfad, MAC und Version. PHP erzeugt den Signaturschlüssel
+`perm="RW"`. Der Download hat nur einen Parameter `token=MAC.SIGNATUR`.
+Die HMAC-SHA-256-Signatur bindet Pfad, MAC und den SHA-256-Wert des
+unkomprimierten TAR. Bei unveränderten Daten bleibt die URL gleich.
+Bisherige signierte Links mit separatem `v` und `sig` bleiben gültig,
+solange die Paketversion stimmt. PHP erzeugt den Signaturschlüssel
 automatisch in `config/vpn/state/.signing-key`. Diese Datei privat halten
-und bei mehreren PHP-Instanzen denselben Zustand verwenden. Alte, unsignierte
+und bei mehreren PHP-Instanzen denselben Zustand verwenden. Unsignierte
 oder nach einem Paketwechsel veraltete URLs ergeben HTTP 403. Dann erneut
 die XML abrufen. Vollständige URLs aus allen Zugriffsprotokollen ausschließen.
 
 Die Signatur schützt die URL vor Veränderungen. Wer die XML für eine MAC
 abrufen darf, kann auch eine gültige URL erhalten. Beide Endpunkte weiterhin
 außerhalb von PHP absichern.
-
-Nach dem Versand unterdrückt der Marker `state/MAC` weitere Angebote derselben
-Version ohne Tagesablauf. Bestehende Marker bleiben gültig. Neue Paketdaten
-erzeugen beim nächsten Abruf eine neue URL. Erkannte Übertragungsfehler setzen
-keinen neuen Marker. Ein manueller TAR-Test zählt als Versand. Nach Werksreset
-oder unbemerktem Übertragungsfehler einmalig `force=1` verwenden. Direkte
-gültige Downloads bleiben für Wiederholungsversuche möglich.
 
 Vor dem Rollout mit einem Testgerät die UDM-Verbindung, Zugriff aus dem
 Managementnetz und den lokalen SIP/RTP-Weg bei aktivem Tunnel prüfen.
