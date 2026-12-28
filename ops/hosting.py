@@ -73,6 +73,24 @@ def publish(settings, source=None, *, vpn_only=False):
             folders.extend(f'config/{g}' for g in GROUPS)
         for folder in folders:
             request(settings, base + folder + '/', 'Ordner ' + folder, '--ftp-create-dirs')
+        vpn = base + 'config/vpn/'
+        listing = request(settings, vpn, 'VPN-Verzeichnis prüfen', '--list-only')
+        names = {line.rstrip(b'/').split(b'/')[-1] for line in listing.splitlines()}
+        if not {b'clients', b'pass', b'state'} <= names:
+            raise OSError('VPN-Verzeichnisliste unvollständig. Bitte FTPS-Rechte prüfen.')
+        if vpn_only:
+            print('FTPS-Ziel ab Login:', vpn)
+            for name in ('ca.crt', 'ta.key', 'client.crt', 'client.key'):
+                if name.encode() not in names:
+                    print('Fehlt im VPN-Hauptordner:', name)
+            print('Alternativ für client.crt und client.key: clients/MAC/')
+        if b'vpn.cnf' in names:
+            print(vpn + 'vpn.cnf vorhanden, bleibt unverändert.')
+        else:
+            template = PUBLIC.parent / 'config/vpn/vpn.cnf'
+            if not template.is_file() or template.is_symlink():
+                raise ValueError('Vorlage config/vpn/vpn.cnf fehlt im Checkout.')
+            files.insert(0, ('config/vpn', template))
     for group, path in files:
         directory = base + ('config/' if source else '') + (group + '/' if group else '')
         tmp = '.snom-' + secrets.token_hex(12) + path.suffix
@@ -86,6 +104,8 @@ def publish(settings, source=None, *, vpn_only=False):
                 raise OSError('Dateigröße stimmt nicht überein: ' + step)
             request(settings, directory, 'Umbenennen ' + step,
                     '--quote', '-RNFR ' + tmp, '--quote', '-RNTO ' + path.name)
+            if group == 'config/vpn':
+                print(step + ' neu angelegt.')
         except OSError:
             try:
                 request(settings, directory, 'Aufräumen', '--quote', '-DELE ' + tmp)

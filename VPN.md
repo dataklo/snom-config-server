@@ -39,14 +39,14 @@ Das Update erstellt `pass`, `state` und `clients` und lässt den alten Ordner un
    sudo python3 ops/hosting.py --vpn-update
    ```
 
-   Das überträgt ausschließlich die drei VPN-PHP-Dateien per FTPS und legt
-   die Verzeichnisse an. Vorhandene XML-, SIP- und VPN-Daten bleiben erhalten.
+   Das überträgt die drei VPN-PHP-Dateien per FTPS und legt
+   die Verzeichnisse an. Fehlt `config/vpn/vpn.cnf`, wird die Vorlage einmalig
+   hochgeladen. Während des Updates keine parallelen Änderungen vornehmen. Vorhandene XML-, SIP- und VPN-Daten bleiben erhalten.
    Bei Neuinstallationen übernimmt der normale Installer diesen Schritt.
    Der Python-GitHub-Sync bleibt für `Config/` zuständig. `sync.py force`
    lädt keine VPN-Schlüssel hoch.
 4. Über den geschützten FTPS-Zugang im gleichen Ziel wie `www` die folgenden
-   privaten Dateien separat hinterlegen. Die Vorlage nur bei Erstinstallation
-   kopieren. Keine Schlüssel oder Passwortdateien ins Git-Repository legen.
+   privaten Dateien separat hinterlegen. Die installierte Vorlage mit dem UniFi-Export abgleichen. Keine Schlüssel oder Passwortdateien ins Git-Repository legen.
 
 ```text
 config/vpn/

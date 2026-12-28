@@ -60,16 +60,21 @@ with tempfile.TemporaryDirectory() as tmp:
         assert (private / 'state').is_dir()
         assert (private / 'clients').is_dir()
         assert not (site / 'conf').exists()
-        (private / 'vpn.cnf').write_text('keep')
+        (private / 'vpn.cnf').unlink()
         (private / 'pass/test.txt').write_text('keep')
         (site / 'www/fkey.php').write_text('keep')
         (site / 'www/vpn-download.php').unlink()
         cli = root / 'ops/hosting.py'
         cli.parent.mkdir()
         (root / 'public').symlink_to(hosting.PUBLIC, target_is_directory=True)
+        (root / 'config').symlink_to(Path('config').resolve(), target_is_directory=True)
         cli.write_text(Path(hosting.__file__).read_text().replace(
             '/etc/snom-config/hosting.json', str(hosting.SETTINGS)))
         subprocess.run([sys.executable, cli, '--vpn-update'], cwd=root, check=True)
+        assert (private / 'vpn.cnf').read_bytes() == Path('config/vpn/vpn.cnf').read_bytes()
+        (private / 'vpn.cnf').write_text('keep')
+        subprocess.run([sys.executable, cli, '--vpn-update'], cwd=root, check=True)
+        assert (private / 'vpn.cnf').read_text() == 'keep'
         assert (site / 'www/vpn-download.php').is_file()
         assert (site / 'www/fkey.php').read_text() == 'keep'
         assert (private / 'pass/test.txt').read_text() == 'keep'
