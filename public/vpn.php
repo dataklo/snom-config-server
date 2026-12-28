@@ -80,20 +80,20 @@ function vpnServe(bool $download): void
     if (!preg_match('/\A[0-9A-F]{12}\z/', $mac)) {
         vpnError(400);
     }
-    // REMOTE_USER must be set by the authenticating web server.
-    $user = $_SERVER['REMOTE_USER'] ?? '';
-    if ($user === '') {
-        header('WWW-Authenticate: Basic realm="Snom"');
-        vpnError(401);
-    }
-    if (strtoupper($user) !== $mac) {
-        vpnError(403);
-    }
     snomMaintenanceGuard('vpn');
     clearstatcache(true);
     $base = dirname(__DIR__) . '/config/vpn';
     if (realpath($base) !== $base) {
         vpnError(503);
+    }
+    if ($download) {
+        // Only trust the peer address supplied by the web server.
+        $allowed = trim(vpnRead($base, "pass/$mac.ip", 403));
+        $peer = $_SERVER['REMOTE_ADDR'] ?? '';
+        if (!filter_var($allowed, FILTER_VALIDATE_IP) || !filter_var($peer, FILTER_VALIDATE_IP)
+            || inet_pton($allowed) !== inet_pton($peer)) {
+            vpnError(403);
+        }
     }
     $files = vpnFiles($base, $mac);
     $version = hash('sha256', serialize($files));

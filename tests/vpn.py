@@ -20,7 +20,7 @@ def server(stack, site, user, secure=True):
     router = site / f'{user}-{secure}.php'
     router.write_text(f"""<?php
     $_SERVER['HTTPS'] = '{"on" if secure else "off"}';
-    $_SERVER['REMOTE_USER'] = '{user}';
+    $_SERVER['REMOTE_ADDR'] = '{"192.0.2.1" if user == A else "192.0.2.2" if user == B else "192.0.2.3"}';
     return false;
     """)
     with socket.socket() as sock:
@@ -45,6 +45,7 @@ def get(port, endpoint, token, status=200, method='GET'):
     response = conn.getresponse()
     data = response.read()
     conn.close()
+    assert 'WWW-Authenticate' not in response.headers
     assert response.status == status, (endpoint, response.status, status)
     assert 'no-store' in response.headers['Cache-Control']
     if status != 200:
@@ -88,10 +89,14 @@ with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
     conn.request("GET", f"/config/vpn/pass/{A}.txt")
     assert conn.getresponse().status == 404
     conn.close()
+    assert get(anonymous, 'settings', A)
+    get(a, 'download', A, 403)
+    for mac, ip in [(A, '192.0.2.1'), (B, '192.0.2.2')]:
+        (base / 'pass' / f'{mac}.ip').write_text(ip)
+    get(anonymous, 'download', A, 403)
+    get(a, 'download', B, 403)
     for endpoint in ['settings', 'download']:
-        get(anonymous, endpoint, A, 401)
         get(http, endpoint, A, 403)
-        get(a, endpoint, B, 403)
         for bad in ['', '../' + A, '%2e%2e%2f', 'G' * 12, A[:-1], A + '0', A + '%00']:
             get(a, endpoint, bad, 400)
     get(a, 'download', A, 405, 'HEAD')

@@ -20,18 +20,18 @@ Das Update erstellt `pass`, `state` und `clients` und lässt den alten Ordner un
 1. Nur `www/` als Domainziel zulassen. Auch über andere Domains, Aliase und
    Symlinks darf weder `conf/` noch `config/` erreichbar sein. HTTP am Hoster
    sperren. PHP 8 mit DOM benötigt Lesezugriff außerhalb des Webroots.
-2. Bestehende HTTP Basic Auth für beide VPN-Endpunkte mit individuellen
-   Gerätebenutzern betreiben. Der Benutzername ist die MAC ohne Trennzeichen,
-   z. B. `00041393D982`, das Passwort ein separates zufälliges Gerätegeheimnis.
-   Den Telefonen diese HTTP-Anmeldung über den geschützten Provisionierungsweg
-   für beide Abrufe bereitstellen. Auch die bisherigen XML-Endpunkte müssen
-   die Gerätebenutzer akzeptieren. Ein gemeinsames Webpasswort reicht für VPN
-   nicht aus. VPN-Benutzer und HTTP-Benutzer sind voneinander unabhängig.
-   PHP muss vom Webserver `HTTPS=on` und nach erfolgreicher Authentifizierung
-   `REMOTE_USER` erhalten. Keine ungeprüften Request-Header darauf abbilden.
-   Bei Proxys TLS auch zum Backend verwenden. Keine Authorization-Header,
-   Benutzernamen, Querystrings oder Antwortinhalte protokollieren. Caching,
-   Komprimierung und PHP-Fehlerausgabe für diese Endpunkte deaktivieren.
+2. Beide VPN-Endpunkte verwenden HTTPS ohne HTTP-Passwort. Für diese beiden
+   PHP-Dateien darf auch der Hoster keine Basic Auth erzwingen. Den Schutz
+   der übrigen Dateien beibehalten. Die XML ist öffentlich und verrät bei
+   bekannter MAC den Provisionierungsstatus. Der Download benötigt pro Gerät
+   eine Datei `config/vpn/pass/00041393D982.ip` mit genau einer festen
+   öffentlichen IPv4- oder IPv6-Adresse des Telefonanschlusses. Diese Datei
+   separat per FTPS hinterlegen. Der Git-Sync verwaltet sie nicht.
+   PHP benötigt HTTPS=on und die echte Clientadresse in REMOTE_ADDR.
+   Nur für vertrauenswürdige, dedizierte Anschlüsse verwenden. Alle Nutzer
+   derselben Ausgangs-IP können mit bekannter MAC das Paket abrufen.
+   Keine geteilten Provider-Adressen oder Proxy-Adressen freigeben.
+   Bei Adresswechsel die alte Freigabe umgehend entfernen.
 3. Im aktualisierten Checkout auf dem LXC mit gespeicherter
    `/etc/snom-config/hosting.json` ausführen:
 
@@ -76,7 +76,7 @@ Schlüsselwechseln die Auslieferung während des Wechsels sperren.
 
 Auf der UDM einen eigenen OpenVPN-Benutzer anlegen. Unter `pass/MAC.txt`
 genau zwei nichtleere Zeilen ohne Kommentare oder BOM speichern, zuerst den
-VPN-Benutzernamen, dann das VPN-Passwort. MAC großschreiben. HTTP-Gerätezugang
+VPN-Benutzernamen, dann das VPN-Passwort. MAC großschreiben. IP-Freigabe
 wie oben einrichten. In sipgate zu den vorhandenen `<setting-files>` hinzufügen:
 
 ```xml
@@ -84,12 +84,10 @@ wie oben einrichten. In sipgate zu den vorhandenen `<setting-files>` hinzufügen
 ```
 
 Prüfen, ob sipgate bzw. die Firmware den Platzhalter in dieser Datei ersetzt.
-Andernfalls pro Telefon die konkrete MAC einsetzen. Beim ersten Test beide
-Abrufe mit dem Gerät prüfen, insbesondere die Weitergabe der HTTP-Anmeldung
-beim TAR-Abruf. Ein unersetzter Platzhalter ergibt HTTP 400. Ohne bestätigte
-Identität folgt 401, bei fremder MAC 403, bei fehlender eigener Passwortdatei
-404 und bei unvollständigem Paket 503. Eine fremde MAC wird vor dem Dateizugriff
-abgewiesen. Anfragen an private Pfade müssen auch angemeldet 403 oder 404 liefern.
+Andernfalls pro Telefon die konkrete MAC einsetzen. Ein unersetzter Platzhalter ergibt HTTP 400.
+Ohne passende IP-Freigabe liefert der TAR-Abruf 403. Bei fehlender Passwortdatei
+liefert der XML-Abruf 404, bei unvollständigem Paket 503. Private Pfade müssen
+über HTTP auch weiterhin gesperrt sein.
 
 ## Aktualisierung und Diagnose
 
@@ -99,7 +97,7 @@ liegen direkt auf oberster Ebene, die Zugangsdaten heißen pass.txt.
 Der Server erstellt das TAR ausschließlich im RAM. In `state/MAC` speichert
 er einen privaten SHA-256-Fingerabdruck der Paketdaten. Bei Änderungen
 erscheint die URL beim nächsten Abruf wieder (normalerweise nach 600 Sekunden).
-Der direkte authentifizierte Download bleibt jederzeit wiederholbar.
+Der direkte freigegebene Download bleibt jederzeit wiederholbar.
 
 Bei erkannten Abbrüchen und Serverfehlern wird keine neue Version bestätigt.
 HTTP kann die Installation am Telefon nicht bestätigen. Daher wird das Paket
