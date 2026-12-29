@@ -1,6 +1,8 @@
 import io
 import json
 from pathlib import Path
+import shutil
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -44,6 +46,38 @@ class SnapshotTest(unittest.TestCase):
             hosting.configuration(folder)
         sip.parent.rename(self.root / 'unused')
         self.assertNotIn('sip-settings', dict(hosting.configuration(folder)))
+
+    def test_vpn_users(self):
+        path = self.root / 'vpn-users.json'
+        entry = dict(name='Info', username='user', password='hidden')
+        path.write_text(json.dumps({'00-04-13-ab-cd-ef': entry}))
+        self.assertIn('000413ABCDEF', hosting.vpn_users(path))
+        for bad in [[], {'bad': entry}, {'000413ABCDEF': entry, '000413abcdef': entry},
+                    {'000413ABCDEF': dict(entry, password='hidden\nextra')},
+                    {'000413ABCDEF': dict(entry, enabled='false')}]:
+            path.write_text(json.dumps(bad))
+            with self.assertRaisesRegex(ValueError, 'vpn-users.json ungültig'):
+                hosting.vpn_users(path)
+
+    @unittest.skipUnless(shutil.which('age') and shutil.which('age-keygen'), 'age benötigt')
+    def test_encrypted_registry(self):
+        key = self.root / 'vpn-users.agekey'
+        subprocess.run(['age-keygen', '-o', key], check=True, capture_output=True)
+        recipient = subprocess.check_output(['age-keygen', '-y', key]).strip().decode()
+        vpn = self.root / 'vpn'
+        vpn.mkdir()
+        encrypted = vpn / 'vpn-users.json.age'
+        sample = Path('vpn-users.example.json')
+        subprocess.run(['age', '-r', recipient, '-o', encrypted, sample], check=True)
+        sync.decrypt_users(self.root)
+        self.assertEqual(encrypted.with_suffix('').read_bytes(), sample.read_bytes())
+        with self.assertRaises(ValueError):
+            sync.decrypt_users(self.root)
+        encrypted.with_suffix('').unlink()
+        encrypted.write_bytes(b'broken')
+        with self.assertRaises(ValueError):
+            sync.decrypt_users(self.root)
+        self.assertFalse(encrypted.with_suffix('').exists())
 
     def test_api_errors(self):
         for status in (401, 403, 404, 429, 502):

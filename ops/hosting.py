@@ -13,6 +13,37 @@ PUBLIC = Path(__file__).resolve().parents[1] / 'public'
 GROUPS = ('fkey', 'global-settings', 'sip-settings')
 
 
+def vpn_users(path):
+    def unique(pairs):
+        obj = dict(pairs)
+        if len(obj) != len(pairs):
+            raise ValueError('Doppelter JSON-Schlüssel.')
+        return obj
+
+    try:
+        users = json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=unique)
+        if not isinstance(users, dict):
+            raise ValueError
+        normalized = {}
+        for address, entry in users.items():
+            mac = address.replace(':', '').replace('-', '').upper()
+            if not re.fullmatch('[0-9A-F]{12}', mac) or mac in normalized:
+                raise ValueError
+            if not isinstance(entry, dict) or type(entry.get('enabled', True)) is not bool:
+                raise ValueError
+            if entry.keys() - {'name', 'username', 'password', 'enabled'}:
+                raise ValueError
+            for field in ('name', 'username', 'password'):
+                value = entry.get(field)
+                if not isinstance(value, str) or not re.fullmatch(r'[^\r\n\x00]+', value):
+                    raise ValueError
+                value.encode('utf-8')
+            normalized[mac] = entry
+        return normalized
+    except (ValueError, RecursionError):
+        raise ValueError('vpn-users.json ungültig. MAC, doppelte Schlüssel und Felder prüfen.') from None
+
+
 def configuration(source):
     files = []
     for group in GROUPS:
@@ -42,6 +73,8 @@ def configuration(source):
                 raise ValueError('Unsicherer VPN-Pfad.')
             if not 0 < path.stat().st_size <= 262144:
                 raise ValueError('Ungültige VPN-Dateigröße.')
+            if path.name == 'vpn-users.json':
+                vpn_users(path)
             if path.parent.name == 'pass' and not re.fullmatch(
                     rb'[^\r\n\x00]+\r?\n[^\r\n\x00]+(?:\r?\n)?', path.read_bytes()):
                 raise ValueError('VPN-Zugangsdaten müssen genau zwei Zeilen enthalten.')

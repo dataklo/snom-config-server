@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
@@ -39,9 +40,32 @@ def read_token():
     return value
 
 
+def decrypt_users(folder):
+    encrypted = folder / 'vpn/vpn-users.json.age'
+    if not encrypted.is_file():
+        return
+    target = encrypted.with_suffix('')
+    if target.exists():
+        raise ValueError('Nur eine Version von vpn-users.json hinterlegen.')
+    identity = CONFIG.with_name('vpn-users.agekey')
+    if not identity.is_file() or identity.stat().st_mode & 0o077:
+        raise ValueError('Private age-Identität fehlt oder hat zu offene Rechte (0600).')
+    try:
+        result = subprocess.run(
+            ['age', '--decrypt', '-i', str(identity), str(encrypted)],
+            stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        raise ValueError('age konnte nicht ausgeführt werden.') from None
+    if result.returncode:
+        raise ValueError('vpn-users.json.age konnte nicht entschlüsselt werden.')
+    target.write_bytes(result.stdout)
+
+
 def prepare(source, sha, folder, *, vpn=False):
     data = snapshot.download(source['repo'], sha, source['token'])
     snapshot.stage(data, folder, vpn=vpn)
+    if vpn:
+        decrypt_users(folder)
     files = hosting.configuration(folder)
     if vpn:
         count = sum(group.startswith('vpn') for group, _ in files)
@@ -50,7 +74,12 @@ def prepare(source, sha, folder, *, vpn=False):
         for name in ('vpn.cnf', 'ca.crt', 'ta.key', 'client.crt', 'client.key'):
             if not (folder / 'vpn' / name).is_file():
                 print(f'Fehlt in Git unter config/vpn/: {name}')
-        if not (folder / 'vpn/pass').is_dir():
+        registry = folder / 'vpn/vpn-users.json'
+        if registry.is_file():
+            users = hosting.vpn_users(registry)
+            active = sum(entry.get('enabled', True) for entry in users.values())
+            print(f'vpn-users.json: {len(users)} Geräte, davon {active} aktiv.')
+        elif not passwords:
             print('Keine VPN-Passwortdateien in Git erkannt.')
     path = folder / 'global-settings/default.xml'
     tree = ET.parse(path)

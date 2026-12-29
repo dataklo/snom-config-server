@@ -117,3 +117,5 @@ gerätespezifische Konfiguration. Der Endpunkt prüft keine MAC-Zuordnung.
 
 [Einrichtung, Update und Wiederherstellung](VPN.md). Die VPN-Endpunkte sind optional.
 Lokaler Integrationstest mit Python 3 und PHP 8 mit DOM aus dem Checkout: `python3 tests/vpn.py`.
+
+[VPN-Benutzer zentral in JSON verwalten und mit age verschlüsseln](VPN.md#zentrale-vpn-benutzer)

@@ -1,3 +1,5 @@
+*.agekey
+vpn-users.json
 /conf/
 /config/*
 !/config/vpn/

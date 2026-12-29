@@ -60,7 +60,7 @@ def download(repo, sha, token):
 
 
 VPN_PATH = re.compile(
-    r'vpn/(?:vpn\.cnf|ca\.crt|ta\.key|client\.(?:crt|key)|'
+    r'vpn/(?:vpn-users\.json|vpn\.cnf|ca\.crt|ta\.key|client\.(?:crt|key)|'
     r'pass/[0-9A-Fa-f]{12}\.txt|clients/[0-9A-Fa-f]{12}/client\.(?:crt|key))'
 )
 
@@ -84,7 +84,7 @@ def stage(data, target, prefix='', *, vpn=False):
                 continue
             if stat.S_IFMT(item.external_attr >> 16) not in (0, stat.S_IFREG):
                 raise ValueError('Verknüpfungen in config sind unzulässig.')
-            if vpn and VPN_PATH.fullmatch(name):
+            if vpn and (VPN_PATH.fullmatch(name) or name == 'vpn/vpn-users.json.age'):
                 if not 0 < item.file_size <= 262144:
                     raise ValueError('VPN-Datei leer oder größer als 256 KiB.')
                 vpn_parts = name.split('/')

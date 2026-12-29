@@ -98,14 +98,17 @@ with tempfile.TemporaryDirectory() as tmp:
                          'clients/000413abcdef/client.key', 'clients/000413abcdef/client.crt'):
                 z.writestr('repo-123/Config/vpn/' + name, b'fixture')
             z.writestr('repo-123/Config/vpn/pass/000413abcdef.txt', b'user\nfixture\n')
+            z.write('vpn-users.example.json', 'repo-123/Config/vpn/vpn-users.json')
             z.writestr('repo-123/Config/vpn/state/ignored', b'ignored')
         with patch('snapshot.revision', return_value='b' * 40), patch(
                 'snapshot.download', return_value=archive.getvalue()):
             sync.main('run')
             sync.main('check-vpn')
+            assert not (private / 'vpn-users.json').exists()
             assert not (private / 'client.key').exists()
             (root / 'sync-vpn').touch()
             sync.main('run')
+            assert (private / 'vpn-users.json').read_bytes() == Path('vpn-users.example.json').read_bytes()
             assert (private / 'client.key').read_bytes() == b'fixture'
             assert (private / 'clients/000413ABCDEF/client.crt').read_bytes() == b'fixture'
             assert (private / 'pass/000413ABCDEF.txt').read_bytes() == b'user\nfixture\n'

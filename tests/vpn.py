@@ -1,3 +1,4 @@
+import json
 from urllib.parse import urlsplit
 """Simulate trusted TLS and client address server variables on isolated loopback PHP servers."""
 from concurrent.futures import ThreadPoolExecutor
@@ -167,5 +168,33 @@ with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
     get(b, "download", B)
     (base / 'vpn.cnf').write_bytes(b'changed')
     assert get(b, 'settings', B)
+    registry = base / 'vpn-users.json'
+    entries = json.loads(Path('vpn-users.example.json').read_text())
+    first = entries.pop(A)
+    entries['00:04:13:93:d9:82'] = first
+    registry.write_text(json.dumps(entries))
+    get(b, 'settings', B, 404)
+    get(b, 'download', B, 404)
+    assert get(a, 'download', A)['pass.txt'] == b'snom-zentrale\nPASSWORT_1\n'
+    cred.unlink()
+    entries[B]['enabled'] = True
+    registry.write_text(json.dumps(entries))
+    before = get(a, 'settings', A)
+    other = get(b, 'settings', B)
+    first['name'] = 'Zentrale neu'
+    registry.write_text(json.dumps(entries))
+    assert get(a, 'settings', A) == before
+    first['password'] = 'TEST-Ä!#'
+    registry.write_text(json.dumps(entries))
+    assert get(a, 'settings', A) != before
+    assert get(b, 'settings', B) == other
+    get(a, 'download', before.split('token=')[1], 403)
+    assert get(a, 'download', A)['pass.txt'] == 'snom-zentrale\nTEST-Ä!#\n'.encode()
+    del entries[B]
+    registry.write_text(json.dumps(entries))
+    assert get(b, 'download', B)['pass.txt'] == (base / 'pass' / f'{B}.txt').read_bytes()
+    registry.write_text('{')
+    get(b, 'settings', B, 503)
+    assert 'snom-zentrale' not in (site / 'php.log').read_text()
     assert not list((site / 'tmp').iterdir()) and not list(site.rglob('*.tar'))
     print('VPN XML, HTTPS, TAR, isolation and updates OK')

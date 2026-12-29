@@ -154,3 +154,68 @@ Git ersetzt dann gleichnamige Dateien, auch vpn.cnf. Vorher sichern.
 Keine Löschsynchronisierung. Entfernte Geräte beim Hoster und an der UDM
 separat sperren. Der Ordner state bleibt lokal beim Hoster. Zum Abschalten
 die Datei /etc/snom-config/sync-vpn entfernen, auch vor einem Quellenwechsel.
+
+## Zentrale VPN-Benutzer
+
+[Vorlage mit Platzhaltern](vpn-users.example.json) außerhalb des Git-Checkouts
+als `vpn-users.json` speichern. Pro MAC sind `name`, `username` und `password`
+nichtleere, einzeilige Zeichenketten. `enabled` ist optional und standardmäßig
+`true`. MACs dürfen klein oder groß und mit Bindestrichen oder Doppelpunkten
+geschrieben werden. Doppelte Geräte, ungültige Einträge und Dateien über
+256 KiB werden beim Sync abgelehnt. Meldungen enthalten nur Zähler und Fehlerarten.
+
+PHP liest `config/vpn/vpn-users.json` außerhalb des Webroots. Der JSON-Eintrag
+hat Vorrang vor `pass/MAC.txt`. Ohne Eintrag gilt die bisherige TXT-Datei.
+Bei `enabled: false` antworten XML und Download mit 404, selbst wenn eine TXT
+existiert. Löschen eines Eintrags kann eine alte TXT reaktivieren. Alte Dateien
+nach der Migration auch beim Hoster entfernen. Bei einer Sperre zusätzlich den
+VPN-Benutzer auf der UDM deaktivieren, da verteilte Pakete weiter funktionieren.
+Eine fehlerhafte JSON auf dem Hoster führt zu HTTP 503. Ein fehlgeschlagener
+Git-Import lässt die vorherigen Daten aktiv.
+
+Das TAR enthält nur die zwei Zeilen für das angefragte Gerät in `pass.txt`.
+Der Anzeigename beeinflusst die Signatur nicht. Der JSON-Import ändert keinen
+Zugangsschutz. Beide Endpunkte vor Einsatz mit echten Daten absichern.
+
+### Verschlüsselter Git-Import mit age
+
+Auf dem LXC als root einmalig den Schlüssel erzeugen. Nur den öffentlichen
+Empfänger (`age1…`) weitergeben. Den privaten Schlüssel separat sichern.
+
+```bash
+apt-get update && apt-get install -y age
+umask 077
+test -e /etc/snom-config/vpn-users.agekey || age-keygen -o /etc/snom-config/vpn-users.agekey
+age-keygen -y /etc/snom-config/vpn-users.agekey
+```
+
+Auf dem Verwaltungsrechner mit installiertem age den Platzhalter durch den
+öffentlichen Empfänger ersetzen. Die Quelldatei bleibt außerhalb von Git.
+
+```bash
+age -r EMPFAENGER -o config/vpn/vpn-users.json.age /sicher/vpn-users.json
+git add config/vpn/vpn-users.json.age
+git commit -m "VPN-Benutzer aktualisieren"
+git push
+```
+
+Den Ordner entsprechend der vorhandenen Schreibweise `Config` oder `config`
+verwenden. Der optionale VPN-Sync entschlüsselt im temporären Verzeichnis des
+LXC und überträgt die validierte JSON per FTPS. Auf dem Webhosting liegt die
+Datei im Klartext und muss privat bleiben. Für bestehende Quellen wird auch
+`vpn-users.json` direkt unterstützt. Beide Varianten gleichzeitig sind unzulässig.
+Bei deaktiviertem VPN-Sync kann die JSON alternativ direkt per FTPS hinterlegt werden.
+
+### Bestehende Installation aktualisieren
+
+Im aktualisierten Server-Checkout als root ausführen. Die Freischaltung gilt
+für alle unterstützten VPN-Dateien der konfigurierten Quelle. Vorher
+gleichnamige Dateien sichern und die Quelle prüfen.
+
+```bash
+python3 ops/sync.py check-vpn
+python3 ops/hosting.py --vpn-update
+install -m 0644 ops/{hosting,snapshot,sync}.py /opt/snom-config-server/ops/
+touch /etc/snom-config/sync-vpn
+python3 /opt/snom-config-server/ops/sync.py force
+```

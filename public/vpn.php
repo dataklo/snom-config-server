@@ -27,9 +27,46 @@ function vpnRead(string $base, string $name, int $error = 503): string
     return $bytes;
 }
 
+function vpnCredentials(string $base, string $mac): string
+{
+    $file = "$base/vpn-users.json";
+    if (file_exists($file) || is_link($file)) {
+        $users = json_decode(vpnRead($base, 'vpn-users.json'), false, 8);
+        if (!is_object($users)) {
+            vpnError(503);
+        }
+        $seen = [];
+        $match = null;
+        foreach ($users as $address => $entry) {
+            $id = strtoupper(str_replace([':', '-'], '', (string) $address));
+            if (!preg_match('/\A[0-9A-F]{12}\z/', $id) || isset($seen[$id]) || !is_object($entry)
+                || array_diff(array_keys((array) $entry), ['name', 'username', 'password', 'enabled'])
+                || (property_exists($entry, 'enabled') && !is_bool($entry->enabled))) {
+                vpnError(503);
+            }
+            $seen[$id] = true;
+            foreach (['name', 'username', 'password'] as $field) {
+                if (!is_string($entry->$field ?? null) || !preg_match('/\A[^\r\n\x00]+\z/', $entry->$field)) {
+                    vpnError(503);
+                }
+            }
+            if ($id === $mac) {
+                $match = $entry;
+            }
+        }
+        if ($match !== null) {
+            if (!($match->enabled ?? true)) {
+                vpnError(404);
+            }
+            return $match->username . "\n" . $match->password . "\n";
+        }
+    }
+    return vpnRead($base, "pass/$mac.txt", 404);
+}
+
 function vpnFiles(string $base, string $mac): array
 {
-    $pass = vpnRead($base, "pass/$mac.txt", 404);
+    $pass = vpnCredentials($base, $mac);
     if (!preg_match('/\A[^\r\n\x00]+\r?\n[^\r\n\x00]+(?:\r?\n)?\z/', $pass)) {
         vpnError(503);
     }

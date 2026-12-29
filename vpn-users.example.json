@@ -1,0 +1,14 @@
+{
+  "00041393D982": {
+    "name": "Zentrale Empfang",
+    "username": "snom-zentrale",
+    "password": "PASSWORT_1",
+    "enabled": true
+  },
+  "000413ABCDEF": {
+    "name": "Büro Müller",
+    "username": "snom-mueller",
+    "password": "PASSWORT_2",
+    "enabled": false
+  }
+}
